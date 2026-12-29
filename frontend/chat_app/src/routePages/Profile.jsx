@@ -1,16 +1,13 @@
 import React, { useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { Camera, Edit, Settings, MapPin, Mail, Calendar, ArrowLeft, Search } from "lucide-react";
+import { Camera, Edit, Settings, Mail, Calendar, ArrowLeft, Search, X } from "lucide-react";
 import { useAuthStore } from "../store/useAuthStore";
 import BottomNavbar from "../components/bottomNav/BottomNavbar";
-import { useThemeStore } from "../store/useThemeStore";
 import toast from "react-hot-toast";
 
 export const Profile = () => {
   const navigate = useNavigate();
   const { authUser, isUpdateingProfileUP, updateProfile } = useAuthStore();
-  const { theme } = useThemeStore();
-  
   const [showEditModal, setShowEditModal] = useState(false);
   const [showCoverModal, setShowCoverModal] = useState(false);
   const [showAvatarModal, setShowAvatarModal] = useState(false);
@@ -79,16 +76,12 @@ export const Profile = () => {
   }
 
   return (
-    <div className={`min-h-screen ${
-      theme === "dark" 
-        ? "bg-gradient-to-br from-gray-900 via-gray-800 to-black" 
-        : "bg-gray-50"
-    }`}>
+    <div className="profile-page">
 
       
       <div className="pb-20">
        
-        <div className="relative">
+        <div className="profile-cover">
           <img 
             src={authUser?.coverPhoto || "/default-cover.jpg"} 
             alt="Cover" 
@@ -98,10 +91,10 @@ export const Profile = () => {
         
           <button
             onClick={() => navigate(-1)}
-            className="absolute top-4 left-4 p-2 rounded-full bg-black/30 hover:bg-black/50 backdrop-blur-sm transition"
+            className="profile-action-button profile-action-button--cover absolute left-4 top-4"
             aria-label="Go back"
           >
-            <ArrowLeft className="text-white" size={24} />
+            <ArrowLeft size={24} />
           </button>
           
          
@@ -116,10 +109,10 @@ export const Profile = () => {
             />
             <label 
               htmlFor="cover-upload"
-              className="bg-gray-800 rounded-lg px-4 py-2 shadow-lg hover:bg-gray-700 flex items-center gap-2 cursor-pointer transition"
+              className="profile-action-button profile-action-button--cover cursor-pointer"
             >
-              <Camera size={18} className="text-gray-300" />
-              <span className="text-sm font-medium text-gray-300">
+              <Camera size={18} />
+              <span className="text-sm font-medium">
                 {isUpdateingProfileUP ? "Uploading..." : "Edit Cover"}
               </span>
             </label>
@@ -128,17 +121,17 @@ export const Profile = () => {
        
           <button
             onClick={() => setShowCoverModal(true)}
-            className="absolute bottom-4 left-4 bg-black/30 hover:bg-black/50 backdrop-blur-sm rounded-lg px-4 py-2 shadow-lg flex items-center gap-2 transition"
+            className="profile-action-button profile-action-button--cover absolute bottom-4 left-4"
           >
-            <Search size={18} className="text-white" />
-            <span className="text-sm font-medium text-white">
+            <Search size={18} />
+            <span className="text-sm font-medium">
               View
             </span>
           </button>
         </div>
 
        
-        <div className={`${theme === "dark" ? "bg-gray-800" : "bg-white"} shadow-sm`}>
+        <div className="border-b border-border bg-surface">
           <div className="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8">
             <div className="relative -mt-16 pb-6">
               <div className="flex flex-col sm:flex-row items-center sm:items-end gap-4">
@@ -147,7 +140,7 @@ export const Profile = () => {
                   <img 
                     src={authUser?.profilePicture || "/avatar.png"} 
                     alt={authUser?.fullname}
-                    className="w-full h-full rounded-full border-4 border-white dark:border-gray-800 shadow-lg object-cover cursor-pointer"
+                    className="h-full w-full cursor-pointer rounded-full border-4 border-surface object-cover shadow-lg"
                     onClick={() => setShowAvatarModal(true)}
                   />
                   <input
@@ -160,21 +153,21 @@ export const Profile = () => {
                   />
                   <label 
                     htmlFor="avatar-upload"
-                    className="absolute bottom-0 right-0 bg-blue-600 hover:bg-blue-700 p-2.5 rounded-full shadow-lg transition cursor-pointer"
+                    className="profile-action-button profile-action-button--primary absolute bottom-0 right-0 h-11 w-11 cursor-pointer rounded-full p-0"
                   >
-                    <Camera size={18} className="text-white" />
+                    <Camera size={18} />
                   </label>
                 </div>
 
              
                 <div className="flex-1 text-center sm:text-left sm:ml-4 mt-4 sm:mt-0">
-                  <h1 className={`text-2xl font-bold ${theme === "dark" ? "text-white" : "text-gray-900"}`}>
+                  <h1 className="text-2xl font-bold text-text">
                     {authUser?.fullname}
                   </h1>
-                  <p className={theme === "dark" ? "text-gray-400" : "text-gray-500"}>
-                    @{authUser?.fullname?.toLowerCase().replace(/\\s+/g, '')}
+                  <p className="text-muted">
+                    @{authUser?.fullname?.toLowerCase().replace(/\s+/g, '')}
                   </p>
-                  <p className="text-sm text-green-600 dark:text-green-400 mt-1">Online</p>
+                  <p className="mt-1 text-sm text-emerald-500">Online</p>
                 </div>
 
               
@@ -186,13 +179,13 @@ export const Profile = () => {
                       setEditedEmail(authUser?.email || "");
                       setShowEditModal(true);
                     }}
-                    className="flex items-center gap-2 bg-blue-600 text-white px-6 py-2 rounded-lg hover:bg-blue-700 transition"
+                    className="profile-action-button profile-action-button--primary"
                   >
                     <Edit size={18} />
                     Edit Profile
                   </button>
-                  <button onClick={handleSettingsClick} className={`p-2 ${theme === "dark" ? "bg-gray-700 hover:bg-gray-600" : "bg-gray-200 hover:bg-gray-300"} rounded-lg transition`}>
-                    <Settings size={18} className={theme === "dark" ? "text-gray-300" : "text-gray-700"} />
+                  <button onClick={handleSettingsClick} className="profile-action-button h-11 w-11 p-0" aria-label="Open settings">
+                    <Settings size={19} />
                   </button>
                 </div>
               </div>
@@ -202,9 +195,9 @@ export const Profile = () => {
 
        
         <div className="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 py-6">
-          <div className={`${theme === "dark" ? "bg-gray-800" : "bg-white"} rounded-lg shadow p-6`}>
+          <div className="profile-panel p-6">
             <div className="flex items-center justify-between mb-4">
-              <h2 className={`text-lg font-semibold ${theme === "dark" ? "text-white" : "text-gray-900"}`}>
+              <h2 className="text-lg font-semibold text-text">
                 About
               </h2>
               <button 
@@ -214,20 +207,20 @@ export const Profile = () => {
                   setEditedEmail(authUser?.email || "");
                   setShowEditModal(true);
                 }}
-                className="text-blue-600 hover:text-blue-700"
+                className="text-accent transition-colors hover:opacity-75"
               >
                 <Edit size={16} />
               </button>
             </div>
-            <p className={`${theme === "dark" ? "text-gray-300" : "text-gray-700"} mb-6`}>
+            <p className="mb-6 text-text">
               {authUser?.about || "I am on Privex"}
             </p>
             <div className="space-y-3 text-sm">
-              <div className={`flex items-start gap-3 ${theme === "dark" ? "text-gray-400" : "text-gray-600"}`}>
+              <div className="flex items-start gap-3 text-muted">
                 <Mail className="w-4 h-4 mt-0.5" />
                 <span>{authUser?.email}</span>
               </div>
-              <div className={`flex items-start gap-3 ${theme === "dark" ? "text-gray-400" : "text-gray-600"}`}>
+              <div className="flex items-start gap-3 text-muted">
                 <Calendar className="w-4 h-4 mt-0.5" />
                 <span>Joined {authUser?.createdAt?.split("T")[0]}</span>
               </div>
@@ -244,23 +237,22 @@ export const Profile = () => {
      
       {showEditModal && (
         <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center p-4 z-50">
-          <div className={`${theme === "dark" ? "bg-gray-800" : "bg-white"} rounded-lg max-w-md w-full p-6`}>
+          <div className="profile-dialog p-6">
             <div className="flex items-center justify-between mb-6">
-              <h3 className={`text-xl font-semibold ${theme === "dark" ? "text-white" : "text-gray-900"}`}>
+              <h3 className="text-xl font-semibold text-text">
                 Edit Profile
               </h3>
               <button 
                 onClick={() => setShowEditModal(false)}
-                className={`${theme === "dark" ? "text-gray-400 hover:text-gray-300" : "text-gray-400 hover:text-gray-600"}`}
+                className="grid h-9 w-9 place-items-center rounded-xl text-muted transition-colors hover:bg-hover-surface hover:text-text"
+                aria-label="Close edit profile"
               >
-                <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
-                </svg>
+                <X size={20} />
               </button>
             </div>
             <div className="space-y-4">
               <div>
-                <label className={`block text-sm font-medium ${theme === "dark" ? "text-gray-300" : "text-gray-700"} mb-1`}>
+                <label className="mb-1 block text-sm font-medium text-text">
                   Full Name
                 </label>
                 <input 
@@ -268,32 +260,24 @@ export const Profile = () => {
                   value={editedName}
                   onChange={(e) => setEditedName(e.target.value)}
                   maxLength={50}
-                  className={`w-full px-3 py-2 border ${
-                    theme === "dark" 
-                      ? "bg-gray-700 border-gray-600 text-white" 
-                      : "bg-white border-gray-300 text-gray-900"
-                  } rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500`}
+                  className="profile-input"
                   placeholder="Enter your full name"
                 />
               </div>
               <div>
-                <label className={`block text-sm font-medium ${theme === "dark" ? "text-gray-300" : "text-gray-700"} mb-1`}>
+                <label className="mb-1 block text-sm font-medium text-text">
                   Email
                 </label>
                 <input 
                   type="email"
                   value={editedEmail}
                   onChange={(e) => setEditedEmail(e.target.value)}
-                  className={`w-full px-3 py-2 border ${
-                    theme === "dark" 
-                      ? "bg-gray-700 border-gray-600 text-white" 
-                      : "bg-white border-gray-300 text-gray-900"
-                  } rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500`}
+                  className="profile-input"
                   placeholder="Enter your email"
                 />
               </div>
               <div>
-                <label className={`block text-sm font-medium ${theme === "dark" ? "text-gray-300" : "text-gray-700"} mb-1`}>
+                <label className="mb-1 block text-sm font-medium text-text">
                   About
                 </label>
                 <textarea 
@@ -301,32 +285,24 @@ export const Profile = () => {
                   onChange={(e) => setEditedAbout(e.target.value)}
                   rows={4}
                   maxLength={500}
-                  className={`w-full px-3 py-2 border ${
-                    theme === "dark" 
-                      ? "bg-gray-700 border-gray-600 text-white" 
-                      : "bg-white border-gray-300 text-gray-900"
-                  } rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500`}
+                  className="profile-input"
                   placeholder="Tell us about yourself..."
                 />
-                <p className={`text-xs mt-1 ${theme === "dark" ? "text-gray-400" : "text-gray-500"}`}>
+                <p className="mt-1 text-xs text-muted">
                   {editedAbout.length}/500 characters
                 </p>
               </div>
               <div className="flex gap-3 pt-4">
                 <button 
                   onClick={() => setShowEditModal(false)}
-                  className={`flex-1 ${
-                    theme === "dark" 
-                      ? "bg-gray-700 text-gray-300 hover:bg-gray-600" 
-                      : "bg-gray-200 text-gray-700 hover:bg-gray-300"
-                  } py-2 rounded-lg transition`}
+                  className="profile-action-button flex-1"
                 >
                   Cancel
                 </button>
                 <button 
                   onClick={handleSaveProfile}
                   disabled={isUpdateingProfileUP}
-                  className="flex-1 bg-blue-600 text-white py-2 rounded-lg hover:bg-blue-700 transition disabled:opacity-50"
+                  className="profile-action-button profile-action-button--primary flex-1 disabled:opacity-50"
                 >
                   {isUpdateingProfileUP ? "Saving..." : "Save Changes"}
                 </button>

@@ -76,11 +76,11 @@ export const sendOTPEmail = async (email, otp, fullname) => {
     return true;
   } catch (error) {
     if (error.message.includes('timeout')) {
-      throw new Error('Email service timeout Please try again');
+      throw new Error('Email service timeout Please try again', { cause: error });
     } else if (error.message.includes('Unauthorized')) {
-      throw new Error('Invalid Brevo API key');
+      throw new Error('Invalid Brevo API key', { cause: error });
     } else {
-      throw new Error(`Failed to send verification email: ${error.message}`);
+      throw new Error(`Failed to send verification email: ${error.message}`, { cause: error });
     }
   }
 };
@@ -103,6 +103,7 @@ export const testEmailService = async () => {
     }
     return true;
   } catch (error) {
+   console.error("Email service health check failed:", error);
    return false;
   }
 };

@@ -42,7 +42,7 @@ try {
   
   // Clean up any double commas or trailing commas before closing braces
   content = content.replace(/,\s*,/g, ',');
-  content = content.replace(/,(\s*[\}\]])/g, '$1');
+  content = content.replace(/,(\s*[}\]])/g, '$1');
   
   // Write back to file
   fs.writeFileSync(seedFilePath, content, 'utf8');

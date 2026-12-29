@@ -8,9 +8,13 @@ const pendingSignupSchema = new mongoose.Schema({
     lowercase: true,
     trim: true
   },
-  fullname: {
+  username: {
     type: String,
-    required: true
+    required: true,
+    unique: true,
+    sparse: true,
+    lowercase: true,
+    trim: true
   },
   password: {
     type: String,

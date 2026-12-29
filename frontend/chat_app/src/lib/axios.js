@@ -1,4 +1,5 @@
 import axios from "axios";
+import toast from "react-hot-toast";
 
 const devBaseURL =
      import.meta.env.VITE_API_URL ??
@@ -9,3 +10,15 @@ export const axiosInstance = axios.create({
      withCredentials: true,
      timeout: 30000, // 30 second timeout
 });
+
+axiosInstance.interceptors.response.use(
+     (response) => response,
+     (error) => {
+          if (error.response?.status === 429) {
+               const message = error.response?.data?.message || "Too many requests. Please slow down.";
+               toast.error(message);
+          }
+
+          return Promise.reject(error);
+     }
+);

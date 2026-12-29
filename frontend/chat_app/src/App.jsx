@@ -1,4 +1,4 @@
-import { Toaster } from "react-hot-toast";
+import toast, { Toaster } from "react-hot-toast";
 import { Home } from "./routePages/Home.jsx";
 import Login from "./routePages/Login.jsx";
 import { Profile } from "./routePages/Profile.jsx";
@@ -16,11 +16,13 @@ import UnderConstruction from "./components/Construction/Construction.jsx";
 import OutgoingCallModal from "./components/notification/OutgoingCallModal.jsx";
 import ActiveCallModal from "./components/notification/ActiveCallModal.jsx";
 import { useThemeStore } from "./store/useThemeStore.js";
+import { useE2ee } from "./store/useE2EEStore";
 
 
 const App = () => {
   const { authUser, checkAuth, isCheckingAuth } = useAuthStore();
   const {theme} =useThemeStore();
+  const { userId: e2eeUserId, clientStatus, clientError, relayStatus, relayReason } = useE2ee();
 
   useEffect(() => {
     checkAuth();
@@ -30,6 +32,70 @@ const App = () => {
   useEffect(() => {
     document.documentElement.classList.toggle("dark-mode", theme === "dark");
   }, [theme]);
+
+  useEffect(() => {
+    const authUserId = String(authUser?._id || "");
+    if (!authUserId || e2eeUserId !== authUserId) {
+      toast.dismiss("e2ee-status");
+      return;
+    }
+
+    let message;
+    let statusType = "loading";
+    let duration = Infinity;
+
+    if (clientStatus === "initializing") {
+      message = "Connecting encrypted messaging...";
+    } else if (clientStatus === "error") {
+      statusType = "error";
+      message = clientError || "Encrypted messaging could not start.";
+    } else if (clientStatus === "stopped") {
+      statusType = "info";
+      duration = 2500;
+      message = "Encrypted messaging is stopped.";
+    } else if (relayStatus === "connected") {
+      statusType = "success";
+      duration = 3000;
+      message = "Encrypted messaging is connected.";
+    } else if (relayStatus === "reconnecting") {
+      message = relayReason
+        ? `Live delivery interrupted. Reconnecting... (${relayReason})`
+        : "Live delivery interrupted. Reconnecting...";
+    } else if (relayStatus === "connecting") {
+      message = "Encrypted messaging is ready; syncing pending messages...";
+    } else {
+      message = "Encrypted messaging is ready; live delivery is stopped.";
+    }
+
+    toast.custom(
+      () => (
+        <div
+          role="status"
+          aria-live="polite"
+          className="pointer-events-none fixed left-1/2 top-1/2 z-[10000] flex w-[min(90vw,28rem)] -translate-x-1/2 -translate-y-1/2 items-center gap-3 rounded-xl border border-white/20 bg-gray-900 px-5 py-4 text-white shadow-2xl"
+        >
+          <span
+            className={`text-xl ${
+              statusType === "error"
+                ? "text-red-400"
+                : statusType === "success"
+                  ? "text-green-400"
+                  : "text-amber-300"
+            } ${statusType === "loading" ? "animate-spin" : ""}`}
+            aria-hidden="true"
+          >
+            {statusType === "success" ? "✓" : statusType === "error" ? "!" : "⟳"}
+          </span>
+          <span className="text-sm font-medium">{message}</span>
+        </div>
+      ),
+      {
+        id: "e2ee-status",
+        duration,
+        position: "top-center",
+      }
+    );
+  }, [authUser?._id, e2eeUserId, clientStatus, clientError, relayStatus, relayReason]);
   
   const keepServerAwake = () => {
     setInterval(() => {

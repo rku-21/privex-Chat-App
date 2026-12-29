@@ -1,113 +1,114 @@
-import React, { useEffect, useCallback, useRef } from 'react';
-import BottomNavbar from '../../components/bottomNav/BottomNavbar';
-import { Navbar } from '../../components/navbar/Navbar';
-import { useFriendStore } from '../../store/useFriend.Store';
-import { useQueryPagination } from '../../store/useQueryPagination';
-import toast from 'react-hot-toast';
-import { useNavigate } from 'react-router-dom';
+import React, { useEffect, useCallback, useRef } from "react";
+import { UserRoundMinus, UsersRound } from "lucide-react";
+import toast from "react-hot-toast";
+import BottomNavbar from "../../components/bottomNav/BottomNavbar";
+import { Navbar } from "../../components/navbar/Navbar";
+import { useFriendStore } from "../../store/useFriend.Store";
+import { useQueryPagination } from "../../store/useQueryPagination";
 
 export const Friends = () => {
   const { removeFriend } = useFriendStore();
   const { getFriends, friends, friendsPagination, loadMoreFriends } = useQueryPagination();
-  const navigate = useNavigate();
-  const observerRef = useRef();
-  
- 
+  const observerRef = useRef(null);
+
   const lastFriendRef = useCallback((node) => {
     if (friendsPagination.isLoading) return;
-    if (observerRef.current) observerRef.current.disconnect();
-    
+    observerRef.current?.disconnect();
     observerRef.current = new IntersectionObserver((entries) => {
       if (entries[0].isIntersecting && friendsPagination.hasMore) {
         loadMoreFriends();
       }
     });
-    
     if (node) observerRef.current.observe(node);
   }, [friendsPagination.isLoading, friendsPagination.hasMore, loadMoreFriends]);
 
   useEffect(() => {
     getFriends(true);
-  }, []);
+  }, [getFriends]);
 
-  const handleRemoving = async (Id) => {
+  useEffect(() => () => observerRef.current?.disconnect(), []);
+
+  const handleRemoving = async (id) => {
     try {
-      await removeFriend(Id);
+      await removeFriend(id);
       await getFriends(true);
     } catch (error) {
-      
+      toast.error(error?.response?.data?.message || error?.message || "Could not remove friend");
     }
   };
 
-  const handleViewProfile = (userId) => {
-   
-    navigate('/construction');
-  };
-
   return (
-    <div className="min-h-screen bg-bg text-text">
-      <Navbar/>
-      
-      <div className="max-w-6xl mx-auto px-4 pb-20">
-        
-        {!friendsPagination.isLoading && friends.length === 0 ? (
-          <div className="text-center py-12">
-            <div className="w-20 h-20 bg-bg rounded-full flex items-center justify-center mx-auto mb-4">
-              <div className="text-4xl">👥</div>
-            </div>
-            <h3 className="text-lg font-semibold mb-2">No Friends Yet</h3>
-            <p className="text-text">Start connecting with people!</p>
+    <div className="friends-page">
+      <Navbar />
+
+      <main className="friends-content">
+        <header className="friends-heading">
+          <div>
+            <p className="friends-kicker">YOUR CIRCLE</p>
+            <h1 className="friends-title">Friends</h1>
+            <p className="friends-subtitle">The people you’ve connected with on Privex.</p>
           </div>
+          <div className="friends-count">
+            <UsersRound size={18} />
+            <span>{friends.length} {friends.length === 1 ? "friend" : "friends"}</span>
+          </div>
+        </header>
+
+        {!friendsPagination.isLoading && friends.length === 0 ? (
+          <section className="friends-empty">
+            <div className="friends-empty-icon"><UsersRound size={30} /></div>
+            <h2 className="text-xl font-semibold text-text">Your circle starts here</h2>
+            <p className="mt-2 text-sm text-muted">Find people and send a friend request to connect.</p>
+          </section>
         ) : (
-          <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4 mt-4">
+          <div className="friends-list">
             {friends.map((user, index) => (
-              <div 
-                key={user._id} 
+              <article
+                key={user._id}
                 ref={index === friends.length - 1 ? lastFriendRef : null}
-                className="bg-bg rounded-xl p-4 flex flex-col items-center hover:bg-hover-surface transition-all duration-200  border-border hover:border-accent"
+                className="friends-row"
               >
-                <div className="relative mb-3">
+                <div className="friends-row-profile">
                   <img
-                    src={user.profilePicture || 'avatar.png'}
+                    src={user.profilePicture || "/avatar.png"}
                     alt={user.fullname}
-                    className="w-20 h-20 rounded-full object-cover ring-2 ring-gray-700"
+                    className="friends-avatar"
                   />
-                </div>
-                
-                <div className="text-center mb-3">
-                  <div className="font-semibold text-sm truncate w-full">{user.fullname}</div>
-                  <div className="text-xs text-text truncate w-full">
-                    @{user.username || "username"}
+                  <div className="friends-user-info">
+                    <h2 className="truncate text-base font-semibold text-text">{user.fullname}</h2>
+                    <p className="mt-1 truncate text-sm text-muted">
+                      @{user.username || user.fullname?.toLowerCase().replace(/\s+/g, "") || "user"}
+                    </p>
                   </div>
                 </div>
-                
-                <div className="flex flex-col w-full space-y-2">
-                  <button 
-                    onClick={() => handleViewProfile(user._id)}
-                    className="w-full px-3 py-1.5 rounded-lg text-xs font-semibold bg-blue-600 text-white hover:bg-blue-700 transition-colors"
-                  >
-                    View Profile
-                  </button>
-                  <button 
+                <div className="friends-actions">
+                  <span className="friends-status">
+                    <UsersRound size={15} /> Friends
+                  </span>
+                  <button
+                    type="button"
                     onClick={() => handleRemoving(user._id)}
-                    className="w-full px-3 py-1.5 rounded-lg text-xs font-semibold bg-gray-700 text-white hover:bg-gray-600 transition-colors"
+                    className="friends-secondary-button"
+                    aria-label={`Remove ${user.fullname} from friends`}
+                    title="Remove friend"
                   >
-                    Remove
+                    <UserRoundMinus size={16} />
+                    <span className="friends-remove-label">Remove</span>
                   </button>
                 </div>
-              </div>
+              </article>
             ))}
           </div>
         )}
-        
+
         {friendsPagination.isLoading && (
-          <div className="text-center py-6">
-            <div className="inline-block w-8 h-8 border-4 border-blue-500 border-t-transparent rounded-full animate-spin"></div>
-            <p className="mt-2 text-gray-400">Loading more friends...</p>
+          <div className="friends-loading">
+            <span className="friends-spinner" />
+            <p>Loading friends...</p>
           </div>
         )}
-      </div>
-      
+      </main>
+
       <BottomNavbar />
     </div>
   );

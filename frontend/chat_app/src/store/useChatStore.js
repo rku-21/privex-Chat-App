@@ -6,6 +6,81 @@ import { showMessageToast } from "../components/notification/messageNotification
 import { axiosInstance } from "../lib/axios"
 import {useAuthStore} from "./useAuthStore"
 import { useQueryPagination } from "./useQueryPagination"
+import { sendE2EEText, onDecryptedMessage } from "../crypto/e2ee/keyManager";
+import {
+  getQueuedOutgoingText,
+  removeQueuedOutgoingText,
+  saveQueuedOutgoingText,
+} from "../crypto/e2ee/outgoingQueue";
+import { useE2ee } from "./useE2EEStore";
+
+let outgoingFlushPromise = null;
+let outgoingFlushUserId = null;
+let outgoingRetryTimer = null;
+let outgoingRetryAt = 0;
+
+const createClientMessageId = () => {
+  if (globalThis.crypto?.randomUUID) return globalThis.crypto.randomUUID();
+  return `${Date.now()}-${Math.random().toString(36).slice(2)}`;
+};
+
+const errorMessage = (error) =>
+  error?.response?.data?.message || error?.message || "Message delivery failed";
+
+const isRetryableDeliveryError = (error) => {
+  const visited = new Set();
+  const inspect = (value) => {
+    if (!value || typeof value !== "object" || visited.has(value)) return false;
+    visited.add(value);
+
+    const status = Number(value.response?.status);
+    if (status) return status === 401 || status === 408 || status === 425 || status === 429 || status >= 500;
+
+    if (
+      (value.isAxiosError && !value.response) ||
+      ["ERR_NETWORK", "ECONNABORTED", "ETIMEDOUT", "ECONNRESET"].includes(value.code)
+    ) {
+      return true;
+    }
+
+    return inspect(value.cause) || inspect(value.context?.originalError);
+  };
+
+  return inspect(error);
+};
+
+const updateQueuedMessage = (clientMessageId, updates) => {
+  useQueryPagination.setState((state) => ({
+    messages: state.messages.map((message) =>
+      message.clientMessageId === clientMessageId
+        ? { ...message, ...updates }
+        : message
+    ),
+  }));
+};
+
+const scheduleOutgoingRetry = (delay) => {
+  if (typeof window === "undefined") return;
+  const retryAt = Date.now() + delay;
+  if (outgoingRetryTimer && outgoingRetryAt <= retryAt) return;
+  if (outgoingRetryTimer) clearTimeout(outgoingRetryTimer);
+  outgoingRetryAt = retryAt;
+  outgoingRetryTimer = setTimeout(() => {
+    outgoingRetryTimer = null;
+    outgoingRetryAt = 0;
+    const { userId, clientStatus } = useE2ee.getState();
+    if (userId && clientStatus === "ready") {
+      void useChatStore.getState().flushQueuedMessages(userId).catch((error) => {
+        console.error("Could not retry queued E2EE messages", error);
+      });
+    }
+  }, delay);
+};
+
+const reportOutboxError = (error) => {
+  console.error("Could not process the E2EE outbox", error);
+  toast.error("Could not process pending encrypted messages");
+};
 
 
 
@@ -15,87 +90,237 @@ const appendUniqueMessage = (messages, newMessage) => {
   }
   return [...messages, newMessage];
 };
+
+const mergeDecryptedMessage = (messages, decryptedMessage) => {
+  const timestamp = Number(decryptedMessage.clientTimestamp);
+  const existingIndex = messages.findIndex((message) =>
+    String(message._id) === String(decryptedMessage._id) ||
+    (
+      message.encryptionKind === "e2ee" &&
+      message.chatId === decryptedMessage.chatId &&
+      String(message.senderId) === String(decryptedMessage.senderId) &&
+      Number(message.clientTimestamp) === timestamp
+    )
+  );
+  if (existingIndex < 0) return [...messages, decryptedMessage];
+
+  return messages.map((message, index) => index === existingIndex
+    ? {
+        ...message,
+        ...decryptedMessage,
+        _id: message._id,
+        status: message.status === "seen" ? "seen" : decryptedMessage.status,
+      }
+    : message
+  );
+};
+
+onDecryptedMessage((message) => {
+  const authUser = useAuthStore.getState().authUser;
+  if (!authUser?._id) return;
+  const chatId = [String(authUser._id), String(message.senderId)].sort().join("_");
+  const decryptedMessage = {
+    _id: message.messageId,
+    senderId: message.senderId,
+    receiverId: authUser._id,
+    chatId,
+    text: message.plaintext,
+    clientTimestamp: Number(message.timestamp),
+    encryptionKind: "e2ee",
+    status: "delivered",
+    createdAt: new Date(message.receivedAt || message.timestamp || Date.now()).toISOString(),
+  };
+  const selectedUser = useChatStore.getState().selectedUser;
+  const selectedUserId = typeof selectedUser === "string" ? selectedUser : selectedUser?._id;
+  const isCurrentChatOpen = selectedUserId && chatId === [String(authUser._id), String(selectedUserId)].sort().join("_");
+  if (isCurrentChatOpen) {
+    useQueryPagination.setState((state) => ({
+      messages: mergeDecryptedMessage(state.messages, decryptedMessage),
+    }));
+    axiosInstance.post(`/messages/${message.senderId}/read`, { seenAt: Date.now() }).catch(() => {});
+  } else {
+    useChatStore.setState((state) => ({
+      unreadCounts: {
+        ...state.unreadCounts,
+        [message.senderId]: (state.unreadCounts?.[message.senderId] || 0) + 1,
+      },
+    }));
+  }
+});
+
 export const useChatStore=create((set,get)=>({
     unreadCounts: {},  
     ackedMessageIds: {},
     selectedUser:null,
     isMessagesLoding:false,
 
-    // send message to the user this is happening inside the chat-container
-   sendMessages: async (messageData) => {
-    const { selectedUser } = get();
-    const socket = useAuthStore.getState().socket;
-    const authUser = useAuthStore.getState().authUser;
+    sendMessages: async (messageData) => {
+      const { selectedUser } = get();
+      const authUser = useAuthStore.getState().authUser;
+        const selectedUserId = typeof selectedUser === "string" ? selectedUser : selectedUser?._id;
+        if (!authUser?._id || !selectedUserId) {
+        throw new Error("Select a chat and sign in before sending a message");
+      }
 
-          const mediaDataUrl = messageData?.media;
-          let image = messageData?.image ?? null;
-          let video = messageData?.video ?? null;
+      const image = messageData?.image ?? null;
+      const video = messageData?.video ?? null;
+      if (image || video || messageData?.media) {
+        throw new Error("Encrypted image and video messages are not supported yet");
+      }
 
-          // Back-compat: if caller sends `media` instead of `image`/`video`, infer type.
-          if (mediaDataUrl && !image && !video) {
-            if (String(mediaDataUrl).startsWith("data:video/")) {
-              video = mediaDataUrl;
-            } else {
-              image = mediaDataUrl;
-            }
+      const text = String(messageData?.text || "").trim();
+      if (!text) return;
+
+      const userId = String(authUser._id);
+      const recipientUserId = String(selectedUserId);
+      const chatId = [userId, recipientUserId].sort().join("_");
+      const clientMessageId = createClientMessageId();
+      const createdAt = new Date().toISOString();
+      const queuedMessage = {
+        clientMessageId,
+        userId,
+        recipientUserId,
+        conversationId: chatId,
+        text,
+        createdAt,
+        status: "queued",
+        attempts: 0,
+        nextAttemptAt: 0,
+        lastError: null,
+      };
+
+      await saveQueuedOutgoingText(queuedMessage);
+      useQueryPagination.setState((state) => ({
+        messages: [
+          ...state.messages,
+          {
+            _id: `queued-${clientMessageId}`,
+            clientMessageId,
+            senderId: userId,
+            receiverId: recipientUserId,
+            chatId,
+            text,
+            encryptionKind: "e2ee",
+            status: "queued",
+            createdAt,
+          },
+        ],
+      }));
+
+      void get().flushQueuedMessages(userId).catch(reportOutboxError);
+    },
+
+    flushQueuedMessages: async (requestedUserId) => {
+      const currentAuthUserId = String(useAuthStore.getState().authUser?._id || "");
+      const userId = String(requestedUserId || currentAuthUserId);
+      if (!userId || userId !== currentAuthUserId) return;
+
+      const e2eeState = useE2ee.getState();
+      if (e2eeState.userId !== userId || e2eeState.clientStatus !== "ready") return;
+      if (typeof navigator !== "undefined" && !navigator.onLine) return;
+
+      if (outgoingFlushPromise) {
+        if (outgoingFlushUserId === userId) return outgoingFlushPromise;
+        await outgoingFlushPromise;
+        return get().flushQueuedMessages(userId);
+      }
+
+      const flush = async () => {
+        const queuedMessages = await getQueuedOutgoingText(userId);
+        for (const queuedMessage of queuedMessages) {
+          if (queuedMessage.status !== "queued") continue;
+          if (queuedMessage.nextAttemptAt > Date.now()) {
+            scheduleOutgoingRetry(queuedMessage.nextAttemptAt - Date.now());
+            break;
           }
 
-        const  tempId=Date.now().toString();
-        // Calculate chatId same way as backend
-        const chatId = [authUser._id.toString(), selectedUser._id].sort().join('_');
-        
-        const tempMessage={
-          _id: tempId,
-          senderId: authUser._id,
-          receiverId:selectedUser._id,
-          chatId: chatId,  
-          text:messageData.text,
-          image,
-          video,
-          status:"sending",
-          createdAt: new Date().toISOString(),
-        };
-        useQueryPagination.setState((state) => ({
-          messages: [...state.messages, tempMessage],
-        }));
-        const sendAt=Date.now();
+          const latestAuthUserId = String(useAuthStore.getState().authUser?._id || "");
+          const latestE2EEState = useE2ee.getState();
+          if (
+            latestAuthUserId !== userId ||
+            latestE2EEState.userId !== userId ||
+            latestE2EEState.clientStatus !== "ready"
+          ) {
+            break;
+          }
 
-    try {
-      const res = await axiosInstance.post(
-        `/messages/send/${selectedUser._id}`,
-         {...messageData, sendAt},
-        {
-          headers: socket?.id ? { "x-socket-id": socket.id } : undefined,
-        },
+          updateQueuedMessage(queuedMessage.clientMessageId, { status: "sending" });
+          let result;
+          try {
+            result = await sendE2EEText(
+              userId,
+              queuedMessage.recipientUserId,
+              queuedMessage.conversationId,
+              queuedMessage.text,
+              queuedMessage.clientMessageId
+            );
+          } catch (error) {
+            const message = errorMessage(error);
+            if (isRetryableDeliveryError(error)) {
+              const attempts = queuedMessage.attempts + 1;
+              const retryDelay = Math.min(30000, 1000 * (2 ** Math.min(attempts - 1, 5)));
+              updateQueuedMessage(queuedMessage.clientMessageId, {
+                status: "queued",
+                deliveryError: message,
+              });
+              scheduleOutgoingRetry(retryDelay);
+              await saveQueuedOutgoingText({
+                ...queuedMessage,
+                attempts,
+                nextAttemptAt: Date.now() + retryDelay,
+                lastError: message,
+              });
+              break;
+            }
 
-      );
-      
-      const ackId = String(res.data?._id || "");
-      const isAlreadyAcked = !!get().ackedMessageIds[ackId];
-      useQueryPagination.setState((state) => ({
-        messages: state.messages.map((message) =>
-          message._id === tempId
-            ? { ...res.data, status: isAlreadyAcked ? "sent" : "sending" }
-            : message
-        ),
-      }));
-      if (isAlreadyAcked) {
-        set((state) => {
-          const nextAcked = { ...state.ackedMessageIds }; // create a copy 
-          delete nextAcked[ackId];
-          return { ackedMessageIds: nextAcked };
-        });
+            updateQueuedMessage(queuedMessage.clientMessageId, {
+              status: "failed",
+              deliveryError: message,
+            });
+            await saveQueuedOutgoingText({
+              ...queuedMessage,
+              status: "failed",
+              lastError: message,
+            });
+            continue;
+          }
+
+          try {
+            await removeQueuedOutgoingText(queuedMessage.clientMessageId);
+          } catch (error) {
+            const attempts = queuedMessage.attempts + 1;
+            const retryDelay = Math.min(30000, 1000 * (2 ** Math.min(attempts - 1, 5)));
+            updateQueuedMessage(queuedMessage.clientMessageId, { status: "queued" });
+            scheduleOutgoingRetry(retryDelay);
+            console.error("Sent message but could not remove it from the local outbox", error);
+            break;
+          }
+
+          useQueryPagination.setState((state) => ({
+            messages: state.messages.map((message) =>
+              message.clientMessageId === queuedMessage.clientMessageId
+                ? {
+                    ...message,
+                    _id: String(result.messageId || message._id),
+                    status: "sent",
+                    encryptionKind: "e2ee",
+                    deliveryError: null,
+                  }
+                : message
+            ),
+          }));
+        }
+      };
+
+      outgoingFlushUserId = userId;
+      outgoingFlushPromise = flush();
+      try {
+        await outgoingFlushPromise;
+      } finally {
+        outgoingFlushPromise = null;
+        outgoingFlushUserId = null;
       }
-    }
-    catch(error){
-      toast.error(error?.response?.data?.message );
-      useQueryPagination.setState((state) => ({
-        messages: state.messages.map((message) =>
-          message._id === tempId ? { ...message, status: "failed" } : message
-        ),
-      }));
-    }
-  },
+    },
   // authUser subscribing to the messages 
   SubscribeToMessages: () => {
    const socket = useAuthStore.getState().socket;
@@ -236,9 +461,6 @@ export const useChatStore=create((set,get)=>({
       }));
       });
 
-    socket.on("connect_error", (error) => {
-      toast.error(error.response?.data);
-   });
 },
 
 // when you are not chatting with the selectedUser // chat colse and opening new chat  (chat swithcing) 
@@ -296,8 +518,18 @@ export const useChatStore=create((set,get)=>({
       // as the user login and land to home page find all unread messages for him to show on screen as badge 
       try{
         const res= await  axiosInstance.get(`/messages/unreadmessages`);
+
         set({unreadCounts:res.data.unreadMap});
       }catch(error){
+
+      if (error.response?.status === 429) {
+          toast.error(
+            `Too many requests. Try again in ${Math.ceil(
+              error.response.data.retryAfterMs / 1000
+            )} seconds.`
+          );
+          return;
+        }
          toast.error("Error occur in loading the unreadMessages");
       }
 
@@ -339,3 +571,22 @@ export const useChatStore=create((set,get)=>({
 
 
 }));
+
+useE2ee.subscribe((state, previousState) => {
+  if (
+    state.userId &&
+    state.clientStatus === "ready" &&
+    (state.userId !== previousState.userId || previousState.clientStatus !== "ready")
+  ) {
+    void useChatStore.getState().flushQueuedMessages(state.userId).catch(reportOutboxError);
+  }
+});
+
+if (typeof window !== "undefined") {
+  window.addEventListener("online", () => {
+    const { userId, clientStatus } = useE2ee.getState();
+    if (userId && clientStatus === "ready") {
+      void useChatStore.getState().flushQueuedMessages(userId).catch(reportOutboxError);
+    }
+  });
+}

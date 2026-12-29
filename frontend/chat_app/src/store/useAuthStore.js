@@ -4,6 +4,7 @@ import { io } from "socket.io-client";
 import toast from 'react-hot-toast';
 import { useChatStore } from './useChatStore';
 import { useCallStore } from './useCallStore';
+import { useE2ee } from './useE2EEStore';
 import { UserStar } from 'lucide-react';
 
 
@@ -41,6 +42,7 @@ export const useAuthStore = create((set, get) => ({
   isUpdateingProfileUP: false,
   isCheckingAuth: true,
   socket: null,
+  socketUserId: null,
   onlineUsers: [],
   UserStatus:{},
 
@@ -77,7 +79,8 @@ export const useAuthStore = create((set, get) => ({
       const res = await axiosInstance.post('/auth/request-signup', signupData);
       return res;
     }catch(error){
-      toast.error("signup request fails");
+      toast.error(error.response?.data?.message || error.response?.data?.error || "signup request fails");
+      throw error;
     }
     finally{
       set({isRequestingSignup:false});
@@ -130,7 +133,13 @@ export const useAuthStore = create((set, get) => ({
 
   logout: async () => {
     try {
-      const { socket } = get();
+      const { socket, authUser } = get();
+      try {
+        const { stopE2EE } = await import("../crypto/e2ee/keyManager");
+        await stopE2EE();
+      } catch (error) {
+        console.error("Failed to stop E2EE cleanly during logout", error);
+      }
       
       // Call logout API first
       await axiosInstance.post("/auth/logout");
@@ -144,7 +153,8 @@ export const useAuthStore = create((set, get) => ({
       }
       
       // Clear auth state
-      set({ authUser: null, socket: null, onlineUsers: [] });
+      set({ authUser: null, socket: null, socketUserId: null, onlineUsers: [] });
+      if (authUser?._id) useE2ee.getState().resetForUser(String(authUser._id));
       toast.success("Logged out successfully");
       
     } catch (error) {
@@ -158,21 +168,30 @@ export const useAuthStore = create((set, get) => ({
 
   // connecting the user to the socket once he connected 
   connectSocket: () => {
-    const { authUser, socket } = get();
+    const { authUser, socket, socketUserId } = get();
 
     // not authenticated user 
     if (!authUser || !authUser._id) {
        return;
     }
+    const currentUserId = String(authUser._id);
     // check wheater the socket is connected or not its return true or false
-    if (socket?.connected) {
+    if (socket?.connected && socketUserId === currentUserId) {
       return;
     }
 
-    console.log(`Connecting socket for user ${authUser._id}`);
+    useE2ee.getState().beginForUser(currentUserId);
+    useE2ee.getState().setRelayStatus(currentUserId, "connecting");
+
+    if (socket) {
+      socket.removeAllListeners();
+      socket.disconnect();
+    }
+
+    console.log(`Connecting socket for user ${currentUserId}`);
 
     const newSocket = io(BASE_URL, {
-      query: { userId: authUser._id },
+      query: { userId: currentUserId },
       reconnection: true,
       transports: ["websocket", "polling"],
       withCredentials: true,
@@ -185,11 +204,20 @@ export const useAuthStore = create((set, get) => ({
     newSocket.on("connect", () => {
       console.log(`Socket connected with ID: ${newSocket.id}`);
 
-      newSocket.emit("user-online",authUser._id);
+      newSocket.emit("user-online", currentUserId);
+      import("../crypto/e2ee/keyManager")
+        .then(({ initializeE2EE }) => initializeE2EE(currentUserId, newSocket))
+        .catch((error) => {
+          const status = error?.response?.status;
+          const detail = error?.response?.data?.message || error?.message;
+          console.error("E2EE initialization failed", { status, detail });
+        });
       
       // Subscribe to messages after socket connects - persists across all routes
       useChatStore.getState().SubscribeToMessages();
-      
+
+      // check what is difference between this two functions
+
       // Fetch all unread messages (including those received while offline)
       useChatStore.getState().getAllunreadMessages();
     });
@@ -197,18 +225,25 @@ export const useAuthStore = create((set, get) => ({
     
 
     
-    // also a client side event fired when the connection is failed
-    newSocket.on("connect_error", (error) => {
-        toast.error("Chat server connection error");
+    newSocket.on("disconnect", (reason) => {
+      useE2ee.getState().setRelayStatus(currentUserId, "reconnecting", reason);
     });
 
-    // clean up the old socket of the user 
-    if (socket) {
-      socket.removeAllListeners();
-      socket.disconnect();
-    }
+    // also a client side event fired when the connection is failed
+    newSocket.on("connect_error", (error) => {
+        useE2ee.getState().setRelayStatus(currentUserId, "reconnecting", error.message);
+    });
+
+    newSocket.io.on("reconnect_failed", () => {
+      useE2ee.getState().setRelayStatus(currentUserId, "stopped", "socket-reconnect-failed");
+      const state = useE2ee.getState();
+      if (state.userId === currentUserId && state.clientStatus === "initializing") {
+        state.setClientStatus(currentUserId, "error", "Could not connect to the messaging server.");
+      }
+    });
+
      // set with new socket 
-    set({ socket: newSocket });
+    set({ socket: newSocket, socketUserId: currentUserId });
     
     // always listen for the online users and update it 
     newSocket.on("getOnlineUsers", (userIds) => {
@@ -372,6 +407,13 @@ export const useAuthStore = create((set, get) => ({
         useCallStore.getState().handleCallEnded();
       }
     });
+
+    // listening for the file transfer and data channel creation logic here
+
+
+
+
+
 
 
   },

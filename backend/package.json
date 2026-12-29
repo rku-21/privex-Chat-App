@@ -7,6 +7,7 @@
   "scripts": {
     "dev": "nodemon src/index.js",
     "start": "node src/index.js",
+    "lint": "eslint",
     "build": "cd ../frontend/chat_app && npm install && npm run build",
     "migrate:cleanup-users": "node src/scripts/cleanupOldUsers.js",
     "db:clean": "node src/scripts/cleanDatabase.js",
@@ -18,15 +19,23 @@
     "cloudinary": "^2.7.0",
     "cookie-parser": "^1.4.7",
     "cors": "^2.8.5",
+    "distrilimit": "^1.1.0",
     "dotenv": "^17.2.1",
     "express": "^4.18.2",
     "ioredis": "^5.8.2",
     "jsonwebtoken": "^9.0.2",
     "mongoose": "^8.17.0",
+    "privex": "file:..",
     "redis": "^5.11.0",
     "socket.io": "^4.8.1"
   },
   "author": "Rahul Upadhyay",
   "license": "ISC",
-  "description": "Privex backend server"
+  "description": "Privex backend server",
+  "devDependencies": {
+    "@eslint-react/eslint-plugin": "^5.30.10",
+    "@eslint/js": "^10.0.1",
+    "eslint": "^10.17.0",
+    "globals": "^17.15.1"
+  }
 }

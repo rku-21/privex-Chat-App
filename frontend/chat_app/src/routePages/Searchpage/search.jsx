@@ -99,7 +99,7 @@ return (
 
     {/* Sticky search header */}
     <div className="sticky top-0 z-50 bg-bg backdrop-blur-xl">
-      <div className="max-w-2xl mx-auto px-4 py-3">
+      <div className="max-w-3xl mx-auto px-4 py-3">
         <div className="relative">
           <div className="absolute inset-y-0 left-0 pl-4 flex items-center pointer-events-none">
             <SearchIcon className="h-5 w-5 text-muted" />
@@ -124,52 +124,51 @@ return (
     </div>
 
     {/* Results */}
-    <div className="max-w-2xl mx-auto px-4 pb-20">
+    <div className="max-w-3xl mx-auto px-4 pb-20">
       {isUsersLoding && (!searchResults || searchResults.length === 0) && <Loding />}
 
       {!isUsersLoding && searchResults && searchResults.length > 0 && (
-        <div className="space-y-3 mt-4">
+        <div className="friends-list mt-4">
           {searchResults.map((user, index) => {
             const status = userStatus[user._id] || "none";
             const isLastItem = index === searchResults.length - 1;
+            const statusClass =
+              status === "none"
+                ? "search-action-button--primary"
+                : status === "sent"
+                ? "search-action-button--muted"
+                : status === "friend"
+                ? "search-action-button--friend"
+                : "search-action-button--received";
 
             return (
-              <div
+              <article
                 key={user._id}
                 ref={isLastItem ? lastUserRef : null}
-                className="flex items-center justify-between p-3 rounded-lg hover:bg-hover-surface transition-colors"
+                className="friends-row"
               >
-                {/* Left: avatar + name */}
-                <div className="flex items-center space-x-3">
+                <div className="friends-row-profile">
                   <img
                     src={user.profilePicture || "avatar.png"}
                     alt={user.fullname}
-                    className="w-12 h-12 rounded-full object-cover"
+                    className="friends-avatar"
                   />
-                  <div>
-                    <div className="font-semibold text-text">{user.fullname}</div>
-                    <div className="text-sm text-muted">
-                      @{user.fullname || "username"}
-                    </div>
+                  <div className="friends-user-info">
+                    <h2 className="truncate text-base font-semibold text-text">{user.fullname}</h2>
+                    <p className="mt-1 truncate text-sm text-muted">
+                      @{user.username || "username"}
+                    </p>
                   </div>
                 </div>
 
-                {/* Add/Friend status button */}
                 <button
+                  type="button"
                   disabled={status === "friend" || status === "received"}
                   onClick={() => {
                     if (status === "sent") removeRequest(user._id);
                     else if (status === "none") SendRequest(user._id);
                   }}
-                  className={`px-4 py-1.5 rounded-lg text-sm font-semibold transition-colors ${
-                    status === "friend"
-                      ? "bg-gray-700 text-white cursor-default"
-                      : status === "sent"
-                      ? "bg-gray-700 text-white hover:bg-gray-600"
-                      : status === "received"
-                      ? "bg-gray-700 text-yellow-400 cursor-default"
-                      : "bg-blue-600 text-white hover:bg-blue-700"
-                  }`}
+                  className={`search-action-button ${statusClass}`}
                 >
                   {status === "sent"
                     ? "Cancel"
@@ -179,7 +178,7 @@ return (
                     ? "Friends"
                     : "Add"}
                 </button>
-              </div>
+              </article>
             );
           })}
         </div>

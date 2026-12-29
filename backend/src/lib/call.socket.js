@@ -1,4 +1,3 @@
-import { createAdapter } from "@socket.io/redis-adapter";
 import User from "../models/user.model.js";
 import { randomUUID } from "crypto";
 import { getUserSockets } from "./redisPresence.js";
@@ -12,7 +11,7 @@ const MAX_ICE_BUFFER_SIZE = 50;
 
 
 
-function cleanupCall(callId){
+export function cleanupCall(callId){
     if(callTimeouts.has(callId)){
         clearTimeout(callTimeouts.get(callId));
         callTimeouts.delete(callId);
@@ -39,6 +38,7 @@ async function emitToUser(userId,event,payload) {
         return true;
     }
     catch(error){
+        console.error("Failed to emit call event:", error);
         return false;
     }
     
@@ -107,7 +107,9 @@ export const CallsocketEvents=async(io,socket)=>{
             socket.emit("call-initiated",{callId});
         }
     }catch(error){
+        console.error("Call initiation failed:", error);
         socket.emit("call-error",{message:"failed to initiate the call"});
+      console.error("Call signaling failed:", error);
     }
   });
   

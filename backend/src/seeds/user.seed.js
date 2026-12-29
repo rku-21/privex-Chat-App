@@ -45,8 +45,8 @@ const seedUsers=[
     "fullname": "Rani",
     "password": "$2b$10$e0cf94a6976b4e1e9ec1cbdefb5cdb41203c23c808dcd6dfb15c47f",
     "profilePicture": ""
-  }
   },
+
   {
     "email": "ravindra91@outlook.com",
     "fullname": "Ravindra",
@@ -137,7 +137,7 @@ const seedDatabase = async () => {
     await User.insertMany(seedUsers);
 
   } catch (error) {
-
+    console.error("Failed to seed users:", error);
   }
 };
 

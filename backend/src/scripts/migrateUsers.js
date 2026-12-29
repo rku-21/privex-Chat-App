@@ -60,6 +60,7 @@ const migrateUsers = async () => {
       migratedCount++;
     }
 
+    console.log(`Migrated ${migratedCount} users and created ${friendshipCount} friendships.`);
     await mongoose.connection.close();
     process.exit(0);
   } catch (error) {

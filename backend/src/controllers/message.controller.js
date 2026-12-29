@@ -2,11 +2,10 @@ import User from '../models/user.model.js';
 import Message from '../models/message.model.js';
 import Friendship from '../models/friendShip.model.js';
 import cloudinary from '../lib/cloudinary.js';
-import { getReceiverSocketId, io } from '../lib/socket.js';
+import { io } from '../lib/socket.js';
 import { getUserSockets } from '../lib/redisPresence.js';
-import { emitMessageToUser, broadcastMessageEvent } from '../lib/message.Socket.js';
+import { emitMessageToUser } from '../lib/message.Socket.js';
 import mongoose from 'mongoose';
-import { json } from 'express';
 
 
 // function to return the all user at once except the authUser itself (very bad when large user)
@@ -353,7 +352,7 @@ export const getMessagesSkip=async(req,res)=>{
    const msg="skip/lmit qury ms";
    const duration=Date.now()-start;
    console.log("skip/limt query ms=",duration);
-   res.status(200).json({msg,durationMs:duration});
+   res.status(200).json({msg,durationMs:duration,messageCount:messages.length});
 
 
 };

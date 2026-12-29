@@ -28,17 +28,13 @@ export const Home = () => {
   }, [location.state, setselectedUser]);
 
   return (
-  <div className={`parent bg-bg ${theme === "dark" ? "dark-mode" : ""}`}>
+  <div className={`chat-app ${theme === "dark" ? "dark-mode" : ""} ${selectedUser ? "chat-app--conversation" : ""}`}>
     <Navbar />
-    <div
-      className={`flex w-full ${
-        selectedUser ? "h-[100vh] md:h-[calc(100vh-130px)]" : "h-[calc(100vh-130px)]"
-      }`}
-    >
+    <div className={`chat-workspace ${selectedUser ? "chat-workspace--conversation" : ""}`}>
       <Sidebar />
-      <div className="flex-1 min-w-0 h-full relative">
+      <main className={`chat-main ${selectedUser ? "" : "chat-main--empty"}`}>
         {!selectedUser ? <NoChatSelected /> : <ChatContainer />}
-      </div>
+      </main>
     </div>
     <BottomNavbar />
   </div>

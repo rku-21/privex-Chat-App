@@ -1,15 +1,15 @@
 import { generateToken, generateOTP } from "../lib/utils.js";
 import User from "../models/user.model.js";
 import PendingSignup from "../models/pendingSignup.model.js";
-import Friendship from "../models/friendShip.model.js";
+// import Friendship from "../models/friendShip.model.js";
 import bcrypt from "bcryptjs";
 import cloudinary from "../lib/cloudinary.js";
 import { sendOTPEmail } from "../lib/emailService.js";
 
 cloudinary.config({
-    cloud_name: process.env.CLOUDINARY_CLOUD_NAME,
-    api_key: process.env.CLOUDINARY_API_KEY,
-    api_secret: process.env.CLOUDINARY_API_SECRET,
+    cloud_name: process?.env.CLOUDINARY_CLOUD_NAME,
+    api_key: process?.env.CLOUDINARY_API_KEY,
+    api_secret: process?.env.CLOUDINARY_API_SECRET,
 });
 
 
@@ -31,12 +31,13 @@ export const login = async (req, res) => {
         if (!isPasswordMatch) {
             return res.status(400).json({ message: "Invalid credentials" });
         }
-        const token = generateToken(user.id, res);
+        generateToken(user.id, res);
 
         return res.status(200).json({
             message: "Login successfully",
             _id: user._id, // _id is by default id given by mongodb for each document when created (uniquely) to identify each document in  a collection 
             email: user.email,
+            username: user.username,
             fullname: user.fullname,
             profilePicture: user.profilePicture,
             coverPhoto: user.coverPhoto,
@@ -52,11 +53,19 @@ export const login = async (req, res) => {
 
 // when user request for the signup 
 export const requestSignup = async (req, res) => {
-    const { fullname, email, password, profilepic } = req.body;
+    const username = typeof req.body.username === "string" ? req.body.username.trim().toLowerCase() : "";
+    const email = typeof req.body.email === "string" ? req.body.email.trim().toLowerCase() : "";
+    const { password, profilepic } = req.body;
 
     try {
-        if (!email || !fullname || !password) {
-            return res.status(400).json({ message: "Please provide email, fullname or password" });
+        if (!email || !username || typeof password !== "string") {
+            return res.status(400).json({ message: "Please provide email, username and password" });
+        }
+
+        if (!/^[a-z0-9_.]{3,24}$/.test(username)) {
+            return res.status(400).json({
+                message: "Username must be 3–24 characters and contain only letters, numbers, dots or underscores",
+            });
         }
 
         if (password.length < 6) {
@@ -69,9 +78,14 @@ export const requestSignup = async (req, res) => {
             return res.status(400).json({ message: "Invalid email format" });
         }
 
-        const existingUser = await User.findOne({ email });
-        if (existingUser) {
+        if (await User.exists({ email })) {
             return res.status(400).json({ message: "User already exists with this email" });
+        }
+        if (await User.exists({ username })) {
+            return res.status(409).json({ message: "That username is already taken" });
+        }
+        if (await PendingSignup.exists({ username, email: { $ne: email } })) {
+            return res.status(409).json({ message: "That username is already reserved by a pending signup" });
         }
         const salt = await bcrypt.genSalt(10); // hash(password+salt) give same hash all time if the salt is same
         const hashedPassword = await bcrypt.hash(password, salt);
@@ -79,10 +93,11 @@ export const requestSignup = async (req, res) => {
         // generate the otp
         const otp = generateOTP();
         try {
-            await sendOTPEmail(email, otp, fullname);
+            await sendOTPEmail(email, otp, username);
             console.log('OTP email sent successfully to:', email);
         } catch (emailError) {
-             return res.status(500).json({
+            console.error("Signup verification email failed:", emailError);
+            return res.status(500).json({
                 message: "Failed to send verification email",
             });
         }
@@ -90,7 +105,7 @@ export const requestSignup = async (req, res) => {
         await PendingSignup.deleteOne({ email });
         await PendingSignup.create({
             email,
-            fullname,
+            username,
             password: hashedPassword,
             otp,
             profilePicture: profilepic || ""
@@ -102,6 +117,10 @@ export const requestSignup = async (req, res) => {
         });
 
     } catch (error) {
+        console.error("Signup request failed:", error);
+        if (error.code === 11000) {
+            return res.status(409).json({ message: "Email or username is already in use" });
+        }
         return res.status(500).json({
             message: "Failed to process request",
         });
@@ -129,7 +148,8 @@ export const verifySignup = async (req, res) => {
         }
         const newUser = new User({
             email: pendingSignup.email,
-            fullname: pendingSignup.fullname,
+            username: pendingSignup.username,
+            fullname: pendingSignup.username,
             password: pendingSignup.password,
             profilePicture: pendingSignup.profilePicture
         });
@@ -141,6 +161,7 @@ export const verifySignup = async (req, res) => {
             message: "Account created successfully",
             _id: newUser._id,
             email: newUser.email,
+            username: newUser.username,
             fullname: newUser.fullname,
             profilePicture: newUser.profilePicture,
             coverPhoto: newUser.coverPhoto,
@@ -171,7 +192,7 @@ export const resendOTP = async (req, res) => {
         pendingSignup.otp = otp;
         pendingSignup.createdAt = Date.now();
         await pendingSignup.save(); // without this changes are not persisted
-        await sendOTPEmail(email, otp, pendingSignup.fullname);
+        await sendOTPEmail(email, otp, pendingSignup.username);
         return res.status(200).json({
             message: "new otp is sended"
         });
@@ -311,7 +332,7 @@ export const updateProfile = async (req, res) => {
                     return res.status(400).json({ message: "Phone cannot be empty" });
                 }
                 const phoneRegex = /^[0-9]{10,15}$/;
-                if (!phoneRegex.test(trimmedPhone.replace(/[\s\-\(\)]/g, ''))) {
+                if (!phoneRegex.test(trimmedPhone.replace(/[\s()-]/g, ''))) {
                     return res.status(400).json({ message: "Invalid phone number format" });
                 }
                 const existingUser = await User.findOne({ phone: trimmedPhone, _id: { $ne: userId } });

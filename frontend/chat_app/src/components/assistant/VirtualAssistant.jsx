@@ -38,7 +38,7 @@ const VirtualAssistant = ({ onDismiss }) => {
 
   return (
     <div
-      className={`fixed bottom-6 right-6 z-50 flex items-end gap-4 transition-all duration-500 ease-out ${
+      className={`auth-assistant-widget fixed bottom-6 right-6 z-50 flex items-end gap-4 transition-all duration-500 ease-out ${
         isVisible ? 'translate-x-0 opacity-100' : 'translate-x-[120%] opacity-0'
       }`}
     >

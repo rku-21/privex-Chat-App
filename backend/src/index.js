@@ -1,13 +1,14 @@
 import "./lib/env.js";
 import express from 'express';
 import { connectDB } from './lib/db.js';
-import cookieParser from 'cookie-parser';
-import { protectRoute } from './middleware/auth.protectRoute.js';
+import cookieParser from "cookie-parser";
+
 import cors from "cors";
 import path from "path";
 import fs from "fs";
 import { fileURLToPath } from "url";
-// import { checkRedisHealth } from "./lib/redis.js";
+import dotenv from "dotenv";
+import { redis } from "./lib/redisPresence.js";
 import {app, server, cleanupAllHeartbeats} from "./lib/socket.js";
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const port = process.env.PORT || 5001;
@@ -16,14 +17,31 @@ const port = process.env.PORT || 5001;
 import authRoutes from './route/auth.route.js';
 import messageRoutes from './route/message.route.js';
 import friendsRoutes from './route/friends.route.js';
+import e2eeRoutes from './route/e2ee.route.js';
 import { testEmailService } from './lib/emailService.js';
 
+dotenv.config();
 
 
+app.use(cookieParser());
+// app.use(rateLimit({
+//   strategy:"leaky-bucket",
+//   capacity:5,
+//   leakRatePerSecond:2,
+
+//   handler:(req,res,result)=>{
+//       return res.status(429).json({
+//         message:"Thora dhire se kro",
+//         retryAfterMs:result.retryAfterMs,
+//       })
+//   }
+// }))
+
+app.set("etags",false);
 
 app.use(express.json({ limit: "20mb" }));
 app.use(express.urlencoded({ extended: true, limit: "20mb" }));
-app.use(cookieParser());
+
 
 const devCorsOrigins = (process.env.CORS_ORIGINS || "")
   .split(",")
@@ -61,18 +79,18 @@ app.use((req, res, next) => {
 app.use("/api/auth", authRoutes);
 app.use("/api/messages", messageRoutes);
 app.use("/api/friends", friendsRoutes);
+app.use("/api/e2ee", e2eeRoutes);
 
 // Health check
 app.get("/api/health", async (req, res) => {
   try {
-    // const redisHealth = await checkRedisHealth();
     const emailConfigured = !!(process.env.EMAIL_USER && process.env.EMAIL_PASS);
     
     res.status(200).json({
       status: "healthy",
       timestamp: new Date().toISOString(),
       environment: process.env.NODE_ENV || "development",
-      redis: redisHealth,
+      redis: redis.isReady,
       email: {
         configured: emailConfigured,
         user: emailConfigured ? process.env.EMAIL_USER.substring(0, 3) + '***' : 'not set'
@@ -115,6 +133,7 @@ if (frontendPath) {
 
 app.use((err, req, res, next) => {
   console.error('Server Error', err);
+  if (res.headersSent) return next(err);
   res.status(500).json({ error: 'Internal server error' });
 });
 

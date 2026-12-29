@@ -22,6 +22,7 @@ export function MessageSocketEvents(io, socket) {
                 console.log(`No user to emit typing status for user ${typingUserId}`)
             }
         } catch (error) {
+            console.error("Failed to forward typing event:", error);
             socket.emit("typing-error", { message: "error in sending typing indicator" });
         }
     });
@@ -50,6 +51,7 @@ export function MessageSocketEvents(io, socket) {
 
             }
         } catch (error) {
+            console.error("Failed to forward stop-typing event:", error);
             socket.emit("stopTyping-error", { message: "error to emit stopTyping event" });
         }
     });
@@ -76,6 +78,7 @@ export function MessageSocketEvents(io, socket) {
                 // here the flow is sender sended message to reciver now receiver have seen it so emiting the read status to sender of message
             }
         } catch (error) {
+            console.error("Failed to forward read-status event:", error);
             socket.emit("read-status-error", { message: "error in sending read status" });
         }
     });
@@ -102,6 +105,7 @@ export async function emitMessageToUser(io, userId, event, payload) {
         });
         return true;
     } catch (error) {
+        console.error("Failed to emit message event:", error);
         return false;
     }
 }

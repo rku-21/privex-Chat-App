@@ -1,11 +1,12 @@
 import { redis,addUserSocket,removeUserSocket,getUserSockets,getOnlineUsers,refreshSocketPresence } from "./redisPresence.js";
-import { CallsocketEvents}  from "./call.socket.js";
+import { CallsocketEvents, cleanupCall}  from "./call.socket.js";
 import { Server } from "socket.io";
 import http from "http";
 import express from "express";
 import {createAdapter} from "@socket.io/redis-adapter"
 import {MessageSocketEvents,emitMessageToUser} from "./message.Socket.js";
 import { activeCalls} from "./call.socket.js";
+import jwt from "jsonwebtoken";
 
 const devCorsOrigins = (process.env.CORS_ORIGINS || "")
   .split(",")
@@ -46,7 +47,21 @@ const TTL_REFRESH_INTERVAL_MS = 15000;
 
 // make the socket connection 
 io.on("connection", async (socket) => {
-  const userId = socket.handshake.query?.userId;
+  let userId = null;
+  try {
+    const cookieHeader = socket.handshake.headers?.cookie || "";
+    const jwtCookie = cookieHeader
+      .split(";")
+      .map((part) => part.trim())
+      .find((part) => part.startsWith("jwt="));
+    const token = jwtCookie ? decodeURIComponent(jwtCookie.split("=")[1]) : null;
+    if (token) {
+      const decoded = jwt.verify(token, process.env.JWT_SECRET);
+      userId = decoded?.userId ? String(decoded.userId) : null;
+    }
+  } catch {
+    userId = null;
+  }
   if (!userId || userId === "undefined" || userId === "null") {
     socket.disconnect(true);
     return;
@@ -62,7 +77,7 @@ io.on("connection", async (socket) => {
         await refreshSocketPresence(socket.id);
         console.log(`socket with id ${socket.id} TTL is refreshed`);
       } catch(error) {
-        console.error(`Error in refreshing the TTL of socket with id ${socket.id}`);
+        console.error(`Error in refreshing the TTL of socket with id ${socket.id}:`, error);
       }
     }, TTL_REFRESH_INTERVAL_MS);
     
@@ -72,6 +87,7 @@ io.on("connection", async (socket) => {
     const onlineUsers = await getOnlineUsers();
      io.emit("getOnlineUsers", onlineUsers);
    } catch (error) {
+    console.error("Socket connection setup failed:", error);
     socket.emit("connection error", { message: "connection failed" });
   }
   // initilize all message related event for this user 
@@ -99,7 +115,7 @@ io.on("connection", async (socket) => {
         for (const [callId, call] of activeCalls.entries()) {
           if (call.callerId === socket.userId || call.receiverId === socket.userId) {
             const otherUserId = call.callerId === socket.userId ? call.receiverId : call.callerId;
-            await emitToUser(otherUserId, "peer-disconnected", { callId, userId:socket.userId});
+            await emitMessageToUser(io, otherUserId, "peer-disconnected", { callId, userId:socket.userId});
             cleanupCall(callId);
           }
         }
@@ -121,7 +137,7 @@ io.on("connection", async (socket) => {
  * Call this when server is shutting down
  */
 function cleanupAllHeartbeats() {
-  socketHeartbeats.forEach((interval, socketId) => {
+  socketHeartbeats.forEach((interval) => {
     clearInterval(interval);
   });
   socketHeartbeats.clear();

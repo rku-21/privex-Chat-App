@@ -3,6 +3,7 @@ const router = express.Router();
 import { login, logout, updateProfile, checkAuth, requestSignup, verifySignup, resendOTP} from '../controllers/auth.controllers.js';
 import { protectRoute } from '../middleware/auth.protectRoute.js';
 
+
 // OTP signup requests
 router.post('/request-signup', requestSignup);
 router.post('/verify-signup', verifySignup);

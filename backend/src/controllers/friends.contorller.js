@@ -155,6 +155,7 @@ export const removeRequest=async (req,res)=>{
 
         res.status(200).json({message:"request cancelled succesfully"});
     }catch(error){
+        console.error("Friend request cancellation failed:", error);
         res.status(500).json({message:"Internal Server Error"});
 
     }
@@ -189,6 +190,7 @@ export const friendRejected=async(req,res)=>{
 
 
    }catch(error){
+      console.error("Friend removal failed:", error);
       res.status(500).json({message:"Internal Server Error"});
    }
 
@@ -232,6 +234,7 @@ export const friendRequestAccept=async(req,res)=>{
 
         res.status(200).json({message:"Friend request accepted sucessfully"});
     } catch(error){
+        console.error("Friend request acceptance failed:", error);
         res.status(500).json({message:"Internal server Error"});
     }
 }

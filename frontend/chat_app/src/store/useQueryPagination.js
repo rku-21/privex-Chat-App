@@ -1,6 +1,7 @@
 import { create } from "zustand";
 import { axiosInstance } from "../lib/axios";
 import toast from "react-hot-toast";
+import { getQueuedOutgoingText } from "../crypto/e2ee/outgoingQueue";
 
 export const useQueryPagination=create((set,get)=>({
 
@@ -252,12 +253,98 @@ getPendingRequests: async (reset = true) => {
         });
         
         try {
+            const [{ getCachedPlaintext }, { useAuthStore }] = await Promise.all([
+              import("../crypto/e2ee/keyManager"),
+              import("./useAuthStore"),
+            ]);
+            const authUserId = String(useAuthStore.getState().authUser?._id || "");
+            const queuedOutgoing = authUserId
+              ? await getQueuedOutgoingText(authUserId, String(userId))
+              : [];
+            const queuedMessages = queuedOutgoing.map((queued) => ({
+              _id: `queued-${queued.clientMessageId}`,
+              clientMessageId: queued.clientMessageId,
+              senderId: queued.userId,
+              receiverId: queued.recipientUserId,
+              chatId: queued.conversationId,
+              text: queued.text,
+              createdAt: queued.createdAt,
+              encryptionKind: "e2ee",
+              status: queued.status,
+              deliveryError: queued.lastError,
+            }));
+
+            if (reset && queuedMessages.length) set({ messages: queuedMessages });
+
             const cursor = reset ? null : currentState.messagesPagination.nextCursor;
             const params = cursor ? `?cursor=${cursor}&limit=50` : '?limit=50';
             const res = await axiosInstance.get(`/messages/${userId}${params}`);
-            
+            const normalizedMessages = await Promise.all(
+              (res.data.messages || []).map(async (message) => {
+                if (message.encryptionKind !== "e2ee") return message;
+                const clientMessageId = message.e2ee?.clientMessageId;
+                const envelopes = message.e2ee?.envelopes || [];
+                const localEnvelope = envelopes.find(
+                  (envelope) => String(envelope.targetUserId) === authUserId
+                );
+                const cacheKeys = [
+                  clientMessageId,
+                  ...envelopes.map((envelope) => envelope.envelopeId),
+                ].filter(Boolean);
+                let cached = null;
+                for (const cacheKey of cacheKeys) {
+                  cached = await getCachedPlaintext(cacheKey);
+                  if (cached && cached !== "[object Object]") break;
+                  cached = null;
+                }
+                return {
+                  ...message,
+                  text: cached || "[Encrypted message unavailable in local history]",
+                  clientTimestamp: localEnvelope?.timestamp || envelopes[0]?.timestamp,
+                };
+              })
+            );
             set(state => ({
-                messages: reset ? res.data.messages : [...res.data.messages, ...state.messages],
+                messages: (() => {
+                  const nextMessages = reset
+                    ? [...normalizedMessages]
+                    : [...normalizedMessages, ...state.messages];
+                  const currentChatId = [authUserId, String(userId)].sort().join("_");
+                  const readableE2EE = state.messages.filter((message) =>
+                    message.encryptionKind === "e2ee" &&
+                    message.chatId === currentChatId &&
+                    message.text &&
+                    message.text !== "[Unable to decrypt]" &&
+                    message.text !== "[Encrypted message unavailable in local history]"
+                  );
+                  for (const decrypted of readableE2EE) {
+                    const matchIndex = nextMessages.findIndex((message) =>
+                      String(message._id) === String(decrypted._id) ||
+                      (
+                        message.encryptionKind === "e2ee" &&
+                        String(message.senderId) === String(decrypted.senderId) &&
+                        Number(message.clientTimestamp) === Number(decrypted.clientTimestamp)
+                      )
+                    );
+                    if (matchIndex >= 0) {
+                      nextMessages[matchIndex] = {
+                        ...nextMessages[matchIndex],
+                        text: decrypted.text,
+                        status: decrypted.status,
+                      };
+                    } else {
+                      nextMessages.push(decrypted);
+                    }
+                  }
+                  for (const queued of queuedMessages) {
+                    const alreadyInHistory = nextMessages.some((message) =>
+                      String(message.clientMessageId || message.e2ee?.clientMessageId) ===
+                      queued.clientMessageId
+                    );
+                    if (!alreadyInHistory) nextMessages.push(queued);
+                  }
+                  return nextMessages;
+                })(),
                 messagesPagination: {
                     nextCursor: res.data.nextCursor,
                     hasMore: res.data.hasMore,

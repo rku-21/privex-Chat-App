@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect } from 'react';
 import { Phone, Video, PhoneOff } from 'lucide-react';
 import { useCallStore } from '../../store/useCallStore';
 import { useNavigate, Link } from 'react-router-dom';
@@ -11,34 +11,12 @@ const IncomingCallNotification = () => {
  
   const callStore = useCallStore();
 
-  const { isReceivingCall, incomingCall, acceptCall, rejectCall,setCallWithWhom } = callStore;
-  const [ring, setRing] = useState(false);
+  const { isReceivingCall, incomingCall, acceptCall, rejectCall } = callStore;
   const navigate = useNavigate();
-
-  useEffect(() => {
-    if (isReceivingCall && incomingCall) {
-      console.log("Starting ring timer");
-      const timer = setInterval(() => setRing(r => !r), 700);
-      return () => {
-        
-        clearInterval(timer);
-      };
-    }
-  }, [isReceivingCall, incomingCall]);
 
   
   useEffect(() => {
     
-    
-   
-    const unsubscribe = useCallStore.subscribe(
-      (state) => [state.isReceivingCall, state.incomingCall],
-      ([newIsReceiving, newIncoming], [prevIsReceiving, prevIncoming]) => {
-      if (prevIsReceiving !== newIsReceiving || !!prevIncoming !== !!newIncoming) {
-          setRing(false); 
-        }
-      }
-    );
     
    
     const handleCallEnded = () => {
@@ -63,7 +41,6 @@ const IncomingCallNotification = () => {
     }, 5000);
     
     return () => {
-      unsubscribe();
       window.removeEventListener('call-ended', handleCallEnded);
       clearInterval(interval);
     };
@@ -85,37 +62,18 @@ const IncomingCallNotification = () => {
 
   const handleReject = () => {
     rejectCall();
-    setCallWithWhom({});
     toast.success('Call rejected');
    
   };
 
   return (
-    <div 
-      style={{ 
-        position: 'fixed',
-        top: '16px',
-        left: '50%',
-        transform: 'translateX(-50%)',
-        zIndex: 9999,
-        width: '95%',
-        maxWidth: '384px',
-        background: 'linear-gradient(to right, rgb(37, 99, 235), rgb(147, 51, 234))',
-        padding: '16px',
-        borderRadius: '16px',
-        boxShadow: '0 10px 25px rgba(0,0,0,0.3)',
-        animation: 'slideDown 0.3s ease-out'
-      }}
-    >
+    <div className="incoming-call-card" role="dialog" aria-label="Incoming call">
       <div className="flex items-center justify-between gap-2">
         <div className="flex items-center gap-3">
-
-       
           <Link
             to={`/profile/${from?._id}`}
-            className={`w-12 h-12 rounded-full overflow-hidden bg-white/20 backdrop-blur-sm flex items-center justify-center transition-transform ${
-              ring ? 'scale-110' : 'scale-100'
-            }`}
+            className="incoming-call-avatar"
+            aria-label={`View ${callerName}'s profile`}
           >
             {from?.profilePicture ? (
               <img
@@ -124,7 +82,7 @@ const IncomingCallNotification = () => {
                 className="w-full h-full object-cover"
               />
             ) : (
-              <span className="text-white text-lg font-bold">
+              <span className="text-lg font-bold text-text">
                 {callerName.charAt(0).toUpperCase()}
               </span>
             )}
@@ -132,8 +90,8 @@ const IncomingCallNotification = () => {
 
          
           <div>
-            <h3 className="text-white font-semibold">{callerName}</h3>
-            <div className="flex items-center text-white/80 text-sm">
+            <h3 className="font-semibold text-text">{callerName}</h3>
+            <div className="flex items-center text-sm text-muted">
               {callType === 'video' ? (
                 <>
                   <Video size={14} className="mr-1" /> Video Call
@@ -150,16 +108,20 @@ const IncomingCallNotification = () => {
        
         <div className="flex items-center gap-3">
           <button
+            type="button"
             onClick={handleReject}
-            className="w-10 h-10 rounded-full bg-red-500 hover:bg-red-600 flex items-center justify-center transition-colors"
+            className="call-end-button h-11 w-11"
+            aria-label="Reject call"
           >
-            <PhoneOff size={18} className="text-white" />
+            <PhoneOff size={19} />
           </button>
           <button
+            type="button"
             onClick={handleAccept}
-            className="w-10 h-10 rounded-full bg-green-500 hover:bg-green-600 flex items-center justify-center transition-colors animate-pulse"
+            className="incoming-call-accept h-11 w-11"
+            aria-label="Accept call"
           >
-            <Phone size={18} className="text-white" />
+            <Phone size={19} />
           </button>
         </div>
       </div>

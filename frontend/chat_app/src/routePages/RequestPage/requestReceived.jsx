@@ -1,14 +1,12 @@
 import React, { useEffect, useCallback, useRef } from "react";
-import { Users } from "lucide-react";
+import { Check, Users, X } from "lucide-react";
 import BottomNavbar from "../../components/bottomNav/BottomNavbar";
-
 import { Navbar } from "../../components/navbar/Navbar";
 import { useFriendStore } from "../../store/useFriend.Store";
 import { useQueryPagination } from "../../store/useQueryPagination";
 import toast from "react-hot-toast";
 
 export const RequestReceived = () => {
-  
   const { AcceptsTheRequests, removingFriendRequest } = useFriendStore();
   const {
     getPendingRequests,
@@ -18,26 +16,31 @@ export const RequestReceived = () => {
     receivedRequestsPagination,
     loadMoreReceivedRequests,
   } = useQueryPagination();
+  const observerRef = useRef(null);
+  const requests = friendRequests?.received || [];
 
-  const observerRef = useRef();
-
-  // Infinite scroll - last request element reference
   const lastRequestRef = useCallback((node) => {
     if (receivedRequestsPagination.isLoading) return;
-    if (observerRef.current) observerRef.current.disconnect();
-    
+    observerRef.current?.disconnect();
+
     observerRef.current = new IntersectionObserver((entries) => {
       if (entries[0].isIntersecting && receivedRequestsPagination.hasMore) {
         loadMoreReceivedRequests();
       }
     });
-    
+
     if (node) observerRef.current.observe(node);
-  }, [receivedRequestsPagination.isLoading, receivedRequestsPagination.hasMore, loadMoreReceivedRequests]);
+  }, [
+    receivedRequestsPagination.isLoading,
+    receivedRequestsPagination.hasMore,
+    loadMoreReceivedRequests,
+  ]);
 
   useEffect(() => {
     getPendingRequests(true);
-  }, []);
+  }, [getPendingRequests]);
+
+  useEffect(() => () => observerRef.current?.disconnect(), []);
 
   const handleAccept = async (id) => {
     try {
@@ -59,80 +62,89 @@ export const RequestReceived = () => {
       await getFriends(true);
       toast.success("Removed from requests");
     } catch (error) {
-      toast.error(error.message);
+      toast.error(error?.response?.data?.message || error?.message || "Could not remove request");
     }
   };
 
   return (
-    <div className="min-h-screen bg-bg text-text">
+    <div className="requests-page">
       <Navbar />
 
-      
-      <div className="max-w-2xl mx-auto px-4 pb-20">
-        
-        
-        {friendRequests?.received?.length === 0 && !receivedRequestsPagination.isLoading ? (
-          <div className="text-center py-12">
-            <div className="w-20 h-20 bg-gray-800 rounded-full flex items-center justify-center mx-auto mb-4">
-              <Users className="h-8 w-8 text-gray-400" />
-            </div>
-            <h3 className="text-lg font-semibold mb-2">No requests</h3>
-            <p className="text-text">You don't have any friend requests right now.</p>
+      <main className="friends-content">
+        <header className="friends-heading">
+          <div>
+            <p className="friends-kicker">YOUR INBOX</p>
+            <h1 className="friends-title">Friend requests</h1>
+            <p className="friends-subtitle">People who want to connect with you.</p>
           </div>
+          <div className="friends-count">
+            <Users size={18} />
+            <span>{requests.length} {requests.length === 1 ? "request" : "requests"}</span>
+          </div>
+        </header>
+
+        {requests.length === 0 && !receivedRequestsPagination.isLoading ? (
+          <section className="friends-empty">
+            <div className="friends-empty-icon"><Users size={30} /></div>
+            <h2 className="text-xl font-semibold text-text">No requests right now</h2>
+            <p className="mt-2 text-sm text-muted">New friend requests will show up here.</p>
+          </section>
         ) : (
-          <div className="space-y-3 mt-4">
-            {friendRequests.received.map((user, index) => (
-              <div
+          <div className="friends-list">
+            {requests.map((user, index) => (
+              <article
                 key={user._id}
-                ref={index === friendRequests.received.length - 1 ? lastRequestRef : null}
-                className="flex items-center justify-between p-3 rounded-lg hover:bg-gray-900/50 transition-colors"
+                ref={index === requests.length - 1 ? lastRequestRef : null}
+                className="friends-row"
               >
-               
-                <div className="flex items-center space-x-3">
+                <div className="friends-row-profile">
                   <img
-                    src={user.profilePicture || "avatar.png"}
+                    src={user.profilePicture || "/avatar.png"}
                     alt={user.fullname}
-                    className="w-12 h-12 rounded-full object-cover"
+                    className="friends-avatar"
                   />
-                  <div>
-                    <div className="font-semibold">{user.fullname}</div>
-                    <div className="text-sm text-gray-400">
+                  <div className="friends-user-info">
+                    <h2 className="truncate text-base font-semibold text-text">{user.fullname}</h2>
+                    <p className="mt-1 truncate text-sm text-muted">
                       @{user.username || "username"}
-                    </div>
+                    </p>
                   </div>
                 </div>
 
-                
-                <div className="flex space-x-2">
+                <div className="friends-actions">
                   <button
+                    type="button"
                     onClick={() => handleRemove(user._id)}
-                    className="px-4 py-1.5 rounded-lg text-sm font-semibold bg-gray-700 text-white hover:bg-gray-600 transition-colors"
+                    className="friends-secondary-button request-remove-button"
+                    aria-label={`Remove request from ${user.fullname}`}
+                    title="Remove request"
                   >
-                    Remove
+                    <X size={16} />
+                    <span className="request-remove-label">Remove</span>
                   </button>
                   <button
+                    type="button"
                     onClick={() => handleAccept(user._id)}
-                    className="px-4 py-1.5 rounded-lg text-sm font-semibold bg-blue-600 text-white hover:bg-blue-700 transition-colors"
+                    className="request-accept-button"
                   >
-                    Accept
+                    <Check size={16} />
+                    <span>Accept</span>
                   </button>
                 </div>
-              </div>
+              </article>
             ))}
           </div>
         )}
 
-       
         {receivedRequestsPagination.isLoading && (
-          <div className="text-center py-6">
-            <div className="inline-block w-8 h-8 border-4 border-blue-500 border-t-transparent rounded-full animate-spin"></div>
-            <p className="mt-2 text-gray-400">Loading more requests...</p>
+          <div className="friends-loading">
+            <span className="friends-spinner" />
+            <p>Loading requests...</p>
           </div>
         )}
-      </div>
+      </main>
 
-      { <BottomNavbar />}
+      <BottomNavbar />
     </div>
   );
 };
-

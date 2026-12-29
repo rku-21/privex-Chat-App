@@ -1,95 +1,111 @@
-import React, { useState } from 'react';
-import { Eye, EyeOff, Sun, Moon, Loader2, Mail, Lock, User, ArrowLeft } from 'lucide-react';
-import { Link, useNavigate } from 'react-router-dom';
-import { useAuthStore } from '../store/useAuthStore';
-import { useThemeStore } from '../store/useThemeStore';
-import { axiosInstance } from '../lib/axios';
-import toast from 'react-hot-toast';
-
-
+import React, { useState } from "react";
+import {
+  ArrowLeft,
+  ArrowRight,
+  AtSign,
+  Eye,
+  EyeOff,
+  KeyRound,
+  Mail,
+  MessageCircle,
+  Moon,
+  ShieldCheck,
+  Sun,
+  Loader2,
+} from "lucide-react";
+import { Link, useNavigate } from "react-router-dom";
+import { useAuthStore } from "../store/useAuthStore";
+import { useThemeStore } from "../store/useThemeStore";
+import { axiosInstance } from "../lib/axios";
 
 export default function Signup() {
   const navigate = useNavigate();
   const { theme, toggleTheme } = useThemeStore();
-  const isDark = theme === 'dark';
   const [showPassword, setShowPassword] = useState(false);
-  const [showConfirmPassword, setShowConfirmPassword] = useState(false);
-  const [formData, setFormData] = useState({ fullname: '', email: '', password: '', confirmPassword: '' });
-  const [otp, setOtp] = useState('');
+  const [formData, setFormData] = useState({
+    email: "",
+    username: "",
+    password: "",
+  });
+  const [otp, setOtp] = useState("");
   const [step, setStep] = useState(1);
   const [isLoading, setIsLoading] = useState(false);
   const [resendTimer, setResendTimer] = useState(0);
-  const { setAuthUser,requestSignup } = useAuthStore();
-
-  const togglePasswordVisibility = () => setShowPassword(!showPassword);
-  const toggleConfirmPasswordVisibility = () => setShowConfirmPassword(!showConfirmPassword);
+  const { setAuthUser, requestSignup } = useAuthStore();
 
   const validForm = () => {
-    if (!formData.fullname.trim()){
-      return toast.error("Name is  Required");
+    if (!formData.email.trim()) return window.toast?.error("Email is required");
+    if (!/^[a-z0-9_.]{3,24}$/i.test(formData.username.trim())) {
+      return window.toast?.error("Username must be 3–24 characters using letters, numbers, dots or underscores");
     }
-    if (!formData.email.trim()) {
-      return toast.error('Email is required');
+    if (!formData.password) return window.toast?.error("Password is required");
+    if (formData.password.length < 6) {
+      return window.toast?.error("Password must be at least 6 characters");
     }
-    if (!formData.password) return toast.error('Password is required');
-    if (formData.password.length < 6) return window.toast?.error('Password must be at least 6 characters');
-    if (formData.password !== formData.confirmPassword) return window.toast?.error('Passwords do not match');
     return true;
   };
 
-  const handleRequestOTP = async (e) => {
-    e.preventDefault();
-    const success = validForm();
-    if (success !== true) return;
+  const startResendTimer = () => {
+    setResendTimer(60);
+    const interval = setInterval(() => {
+      setResendTimer((remaining) => {
+        if (remaining <= 1) {
+          clearInterval(interval);
+          return 0;
+        }
+        return remaining - 1;
+      });
+    }, 1000);
+  };
+
+  const handleRequestOTP = async (event) => {
+    event.preventDefault();
+    if (validForm() !== true) return;
     setIsLoading(true);
     const timeoutId = setTimeout(() => {
       setIsLoading(false);
-      window.toast?.error('Request timeout');
-    }, 35000); 
+      window.toast?.error("Request timeout");
+    }, 35000);
 
     try {
-      const { confirmPassword, ...signupData } = formData; // remove the confrimPassword
-      const res = await requestSignup(signupData);
-      clearTimeout(timeoutId); 
-      window.toast?.success(res.data.message || 'OTP sent to your email!');
+      const signupData = {
+        ...formData,
+        email: formData.email.trim().toLowerCase(),
+        username: formData.username.trim().toLowerCase(),
+      };
+      const response = await requestSignup(signupData);
+      clearTimeout(timeoutId);
+      window.toast?.success(response.data.message || "OTP sent to your email!");
       setStep(2);
-      setResendTimer(60); 
-      const interval = setInterval(() => {
-        setResendTimer((prev) => {
-          if (prev <= 1) {
-            clearInterval(interval);
-            return 0;
-          }
-          return prev - 1;
-        });
-      }, 1000);
+      startResendTimer();
     } catch (error) {
-      clearTimeout(timeoutId); 
-      console.error('OTP request error', error);
+      clearTimeout(timeoutId);
+      window.toast?.error(
+        error.response?.data?.message ||
+        error.response?.data?.error ||
+        "Failed to send OTP"
+      );
     } finally {
       setIsLoading(false);
     }
   };
 
-  const handleVerifyOTP = async (e) => {
-    e.preventDefault();
+  const handleVerifyOTP = async (event) => {
+    event.preventDefault();
     if (!otp.trim() || otp.length !== 6) {
-      return window.toast?.error('Please enter valid 6 digit OTP');
+      return window.toast?.error("Please enter a valid 6 digit OTP");
     }
     setIsLoading(true);
     try {
-      const res = await axiosInstance.post('/auth/verify-signup', {
-        email: formData.email,
-        otp: otp
+      const response = await axiosInstance.post("/auth/verify-signup", {
+        email: formData.email.trim().toLowerCase(),
+        otp,
       });
-
-     
-      setAuthUser(res.data);
-
-      window.toast?.success('Account created successfully!');
-      navigate('/');
+      setAuthUser(response.data);
+      window.toast?.success("Account created successfully!");
+      navigate("/");
     } catch (error) {
-      window.toast?.error(error.response?.data?.message || 'Invalid OTP');
+      window.toast?.error(error.response?.data?.message || "Invalid OTP");
     } finally {
       setIsLoading(false);
     }
@@ -97,302 +113,235 @@ export default function Signup() {
 
   const handleResendOTP = async () => {
     if (resendTimer > 0) return;
-
     setIsLoading(true);
-
-  
     const timeoutId = setTimeout(() => {
       setIsLoading(false);
-      window.toast?.error('Request timeout Please try again');
+      window.toast?.error("Request timeout. Please try again.");
     }, 35000);
 
     try {
-      const res = await axiosInstance.post('/auth/resend-otp', { email: formData.email });
+      const response = await axiosInstance.post("/auth/resend-otp", {
+        email: formData.email.trim().toLowerCase(),
+      });
       clearTimeout(timeoutId);
-      window.toast?.success(res.data.message || 'New OTP sent!');
-      setResendTimer(60);
-
-      const interval = setInterval(() => {
-        setResendTimer((prev) => {
-          if (prev <= 1) {
-            clearInterval(interval);
-            return 0;
-          }
-          return prev - 1;
-        });
-      }, 1000);
+      window.toast?.success(response.data.message || "New OTP sent!");
+      startResendTimer();
     } catch (error) {
       clearTimeout(timeoutId);
+      window.toast?.error(
+        error.response?.data?.message || "Could not resend the verification code"
+      );
     } finally {
       setIsLoading(false);
     }
   };
 
   return (
-    <div className={`min-h-screen transition-colors duration-300 ${isDark ? 'bg-gray-900' : 'bg-gray-50'}`}>
-     
-      <div
-        className={`flex justify-between items-center p-4 ${isDark ? 'bg-gray-800' : 'bg-white'} shadow-sm fixed top-0 left-0 w-full z-50`}
-      >
-        <h1 className={` text-2xl font-extrabold text-transparent bg-clip-text ${isDark
-            ? 'bg-gradient-to-r from-blue-400 via-purple-500 to-pink-500'
-            : 'bg-gradient-to-r from-green-500 via-blue-500 to-purple-600'
-
-
-          }`}> Privex</h1>
-      </div>
-
-      
-      <div className="flex items-center justify-center min-h-screen">
-        <div
-          className={`w-full max-w-md rounded-2xl shadow-xl ${isDark ? 'bg-gray-800' : 'bg-white'} p-8 m-2`}
-          style={{ marginTop: '4rem' }}
+    <div className="auth-screen">
+      <header className="auth-topbar">
+        <div className="auth-brand" aria-label="Privex">
+          <span className="auth-brand-mark">
+            <MessageCircle size={22} />
+          </span>
+          <span>Privex</span>
+        </div>
+        <button
+          type="button"
+          onClick={toggleTheme}
+          className="auth-theme-toggle"
+          aria-label={`Switch to ${theme === "dark" ? "light" : "dark"} mode`}
+          title={`Switch to ${theme === "dark" ? "light" : "dark"} mode`}
         >
-          
-          <div className="flex flex-col items-center mb-8">
-            {step === 2 && (
-              <button
-                onClick={() => setStep(1)}
-                className={`self-start mb-4 flex items-center gap-2 ${isDark ? 'text-blue-400 hover:text-blue-300' : 'text-green-600 hover:text-green-500'
-                  }`}
-              >
-                <ArrowLeft className="w-4 h-4" /> Back
-              </button>
-            )}
-            <h2
-              className={`text-2xl font-bold text-center bg-clip-text text-transparent ${isDark
-                  ? 'bg-gradient-to-r from-purple-400 via-pink-500 to-red-500'
-                  : 'bg-gradient-to-r from-green-600 to-blue-600'
-                }`}
+          {theme === "dark" ? <Sun size={21} /> : <Moon size={21} />}
+        </button>
+      </header>
+
+      <main className="auth-layout auth-layout--signup">
+        <section className="auth-story">
+          <div className="auth-story-kicker">
+            <ShieldCheck size={15} />
+            private conversations
+          </div>
+          <h1 className="auth-story-title auth-login-title" aria-label="Privacy with Privex">
+            <span className="auth-login-dropcap" aria-hidden="true">P</span>
+            <span className="auth-login-lines" aria-hidden="true">
+              <span><span className="auth-login-accent">rivacy</span> with</span>
+              <span>rivex</span>
+            </span>
+          </h1>
+
+          <div className="auth-story-points">
+            <div className="auth-story-point">
+              <span className="auth-story-point-icon"><ShieldCheck size={18} /></span>
+              <span>End-to-end-encrypted messaging</span>
+            </div>
+           </div>
+        </section>
+
+        <section className="auth-card" aria-labelledby="signup-title">
+          {step === 2 && (
+            <button
+              type="button"
+              onClick={() => setStep(1)}
+              className="auth-inline-action mb-5 inline-flex items-center gap-2 text-sm"
             >
-              {step === 1 ? 'Create Account' : 'Verify Email'}
-            </h2>
-            <p
-              className={`text-sm text-center mt-2 bg-clip-text text-transparent ${isDark
-                  ? 'bg-gradient-to-r from-purple-400 via-pink-500 to-red-500'
-                  : 'bg-gradient-to-r from-green-600 to-blue-600'
-                }`}
-            >
-              {step === 1 ? 'Join Privex and get started' : `Enter the 6-digit code sent to ${formData.email}`}
+              <ArrowLeft size={17} />
+              Back to details
+            </button>
+          )}
+
+          <div className="auth-card-heading">
+            <p className="auth-card-eyebrow">
+              {step === 1 ? "Get started" : "One last step"}
             </p>
+            <h2 id="signup-title" className="auth-card-title">
+              {step === 1 ? "Create your account" : "Verify your email"}
+            </h2>
+
           </div>
 
-        
           {step === 1 && (
-            <form onSubmit={handleRequestOTP} className="space-y-6">
-              
-              <div>
-                <label
-                  htmlFor="name"
-                  className={`block text-sm font-medium mb-2 ${isDark ? 'text-gray-300' : 'text-gray-700'}`}
-                >
-                  Full Name
-                </label>
-                <input
-                  type="text"
-                  id="name"
-                  name="name"
-                  value={formData.fullname}
-                  onChange={(e) => setFormData({ ...formData, fullname: e.target.value })}
-                  className={`w-full px-4 py-3 rounded-lg border transition-colors duration-200 ${isDark
-                      ? 'bg-gray-700 border-gray-600 text-white placeholder-gray-400 focus:border-blue-500 focus:ring-blue-500'
-                      : 'bg-white border-gray-300 text-gray-900 placeholder-gray-500 focus:border-green-500 focus:ring-green-500'
-                    } focus:ring-2 focus:ring-opacity-50`}
-                  placeholder="Enter your name"
-                  required
-                />
-              </div>
-
-              
-              <div>
-                <label
-                  htmlFor="email"
-                  className={`block text-sm font-medium mb-2 ${isDark ? 'text-gray-300' : 'text-gray-700'}`}
-                >
-                  Email Address
-                </label>
-                <input
-                  type="email"
-                  id="email"
-                  name="email"
-                  value={formData.email} 
-                  onChange={(e) => setFormData({ ...formData, email: e.target.value })}
-                  className={`w-full px-4 py-3 rounded-lg border transition-colors duration-200 ${isDark
-                      ? 'bg-gray-700 border-gray-600 text-white placeholder-gray-400 focus:border-blue-500 focus:ring-blue-500'
-                      : 'bg-white border-gray-300 text-gray-900 placeholder-gray-500 focus:border-green-500 focus:ring-green-500'
-                    } focus:ring-2 focus:ring-opacity-50`}
-                  placeholder="Enter your email"
-                  required
-                />
-              </div>
-
-              
-              <div>
-                <label
-                  htmlFor="password"
-                  className={`block text-sm font-medium mb-2 ${isDark ? 'text-gray-300' : 'text-gray-700'}`}
-                >
-                  Password
-                </label>
-                <div className="relative">
+            <form onSubmit={handleRequestOTP} className="auth-form">
+              <div className="auth-field">
+                <label htmlFor="email" className="auth-label">Email address</label>
+                <div className="auth-input-wrap">
+                  <Mail className="auth-input-leading-icon" size={18} />
                   <input
-                    type={showPassword ? 'text' : 'password'}
+                    type="email"
+                    id="email"
+                    name="email"
+                    value={formData.email}
+                    onChange={(event) => setFormData({ ...formData, email: event.target.value })}
+                    className="auth-input auth-input--with-icon"
+                    placeholder="you@example.com"
+                    autoComplete="email"
+                    required
+                  />
+                </div>
+              </div>
+
+              <div className="auth-field">
+                <label htmlFor="username" className="auth-label">Username</label>
+                <div className="auth-input-wrap">
+                  <AtSign className="auth-input-leading-icon" size={18} />
+                  <input
+                    type="text"
+                    id="username"
+                    name="username"
+                    value={formData.username}
+                    onChange={(event) => setFormData({ ...formData, username: event.target.value })}
+                    className="auth-input auth-input--with-icon"
+                    placeholder="Choose a username"
+                    autoComplete="username"
+                    minLength={3}
+                    maxLength={24}
+                    pattern="[A-Za-z0-9_.]{3,24}"
+                    title="Use 3–24 letters, numbers, dots or underscores"
+                    required
+                  />
+                </div>
+              </div>
+
+              <div className="auth-field">
+                <label htmlFor="password" className="auth-label">Password</label>
+                <div className="auth-input-wrap">
+                  <KeyRound className="auth-input-leading-icon" size={18} />
+                  <input
+                    type={showPassword ? "text" : "password"}
                     id="password"
                     name="password"
                     value={formData.password}
-                    onChange={(e) => setFormData({ ...formData, password: e.target.value })}
-                    className={`w-full px-4 py-3 pr-12 rounded-lg border transition-colors duration-200 ${isDark
-                        ? 'bg-gray-700 border-gray-600 text-white placeholder-gray-400 focus:border-blue-500 focus:ring-blue-500'
-                        : 'bg-white border-gray-300 text-gray-900 placeholder-gray-500 focus:border-green-500 focus:ring-green-500'
-                      } focus:ring-2 focus:ring-opacity-50`}
-                    placeholder="Enter your password"
+                    onChange={(event) => setFormData({ ...formData, password: event.target.value })}
+                    className="auth-input auth-input--with-icon auth-input--with-action"
+                    placeholder="At least 6 characters"
+                    autoComplete="new-password"
                     required
                   />
                   <button
                     type="button"
-                    onClick={togglePasswordVisibility}
-                    className={`absolute inset-y-0 right-0 pr-3 flex items-center ${isDark ? 'text-gray-400 hover:text-gray-300' : 'text-gray-500 hover:text-gray-700'
-                      }`}
+                    onClick={() => setShowPassword((visible) => !visible)}
+                    className="auth-input-action"
+                    aria-label={showPassword ? "Hide password" : "Show password"}
                   >
-                    {showPassword ? <EyeOff className="w-5 h-5" /> : <Eye className="w-5 h-5" />}
+                    {showPassword ? <EyeOff size={19} /> : <Eye size={19} />}
                   </button>
                 </div>
               </div>
 
-
-
-              
-              <div>
-                <label
-                  htmlFor="confirmPassword"
-                  className={`block text-sm font-medium mb-2 ${isDark ? 'text-gray-300' : 'text-gray-700'}`}
-                >
-                  Confirm Password
-                </label>
-                <div className="relative">
-                  <input
-                    type={showConfirmPassword ? 'text' : 'password'}
-                    id="confirmPassword"
-                    name="confirmPassword"
-                    value={formData.confirmPassword}
-                    onChange={(e) => setFormData({ ...formData, confirmPassword: e.target.value })}
-                    className={`w-full px-4 py-3 pr-12 rounded-lg border transition-colors duration-200 ${isDark
-                        ? 'bg-gray-700 border-gray-600 text-white placeholder-gray-400 focus:border-blue-500 focus:ring-blue-500'
-                        : 'bg-white border-gray-300 text-gray-900 placeholder-gray-500 focus:border-green-500 focus:ring-green-500'
-                      } focus:ring-2 focus:ring-opacity-50`}
-                    placeholder="Re-enter your password"
-                    required
-                  />
-                  <button
-                    type="button"
-                    onClick={toggleConfirmPasswordVisibility}
-                    className={`absolute inset-y-0 right-0 pr-3 flex items-center ${isDark ? 'text-gray-400 hover:text-gray-300' : 'text-gray-500 hover:text-gray-700'
-                      }`}
-                  >
-                    {showConfirmPassword ? <EyeOff className="w-5 h-5" /> : <Eye className="w-5 h-5" />}
-                  </button>
-                </div>
-              </div>
-              <button
-                type="submit"
-                disabled={isLoading}
-                className={`w-full py-3 px-4 rounded-lg font-medium text-white transition-all duration-200 transform hover:scale-[1.02] active:scale-[0.98] ${isDark
-                    ? 'bg-blue-600 hover:bg-blue-700 focus:ring-4 focus:ring-blue-500 focus:ring-opacity-50'
-                    : 'bg-green-500 hover:bg-green-600 focus:ring-4 focus:ring-green-500 focus:ring-opacity-50'
-                  } shadow-lg hover:shadow-xl flex justify-center items-center`}
-              >
+              <button type="submit" disabled={isLoading} className="auth-primary-button">
                 {isLoading ? (
                   <>
-                    <Loader2 className="h-5 w-5 animate-spin mr-2" /> Sending OTP...
+                    <Loader2 className="animate-spin" size={19} />
+                    Sending code...
                   </>
                 ) : (
-                  'Continue'
+                  <>
+                    Continue
+                    <ArrowRight size={18} />
+                  </>
                 )}
               </button>
             </form>
           )}
 
-         
           {step === 2 && (
-            <form onSubmit={handleVerifyOTP} className="space-y-6">
-              <div>
-                <label
-                  htmlFor="otp"
-                  className={`block text-sm font-medium mb-2 text-center ${isDark ? 'text-gray-300' : 'text-gray-700'}`}
-                >
-                  Enter OTP
-                </label>
+            <form onSubmit={handleVerifyOTP} className="auth-form">
+              <div className="auth-field">
+                <label htmlFor="otp" className="auth-label text-center">Verification code</label>
                 <input
                   type="text"
                   id="otp"
                   name="otp"
                   value={otp}
-                  onChange={(e) => setOtp(e.target.value.replace(/\D/g, '').slice(0, 6))}
-                  className={`w-full px-4 py-3 rounded-lg border transition-colors duration-200 text-center text-2xl tracking-widest font-bold ${isDark
-                      ? 'bg-gray-700 border-gray-600 text-white placeholder-gray-400 focus:border-blue-500 focus:ring-blue-500'
-                      : 'bg-white border-gray-300 text-gray-900 placeholder-gray-500 focus:border-green-500 focus:ring-green-500'
-                    } focus:ring-2 focus:ring-opacity-50`}
+                  onChange={(event) => setOtp(event.target.value.replace(/\D/g, "").slice(0, 6))}
+                  className="auth-input auth-otp-input"
                   placeholder="000000"
+                  inputMode="numeric"
+                  autoComplete="one-time-code"
                   maxLength={6}
                   required
                   autoFocus
                 />
-                <p className={`text-xs mt-2 text-center ${isDark ? 'text-gray-400' : 'text-gray-500'}`}>
-                  OTP valid for 10 minutes
-                </p>
+                <p className="text-center text-xs text-muted">The code is valid for 10 minutes.</p>
               </div>
 
               <button
                 type="submit"
                 disabled={isLoading || otp.length !== 6}
-                className={`w-full py-3 px-4 rounded-lg font-medium text-white transition-all duration-200 transform hover:scale-[1.02] active:scale-[0.98] ${isDark
-                    ? 'bg-blue-600 hover:bg-blue-700 focus:ring-4 focus:ring-blue-500 focus:ring-opacity-50 disabled:bg-gray-600'
-                    : 'bg-green-500 hover:bg-green-600 focus:ring-4 focus:ring-green-500 focus:ring-opacity-50 disabled:bg-gray-400'
-                  } shadow-lg hover:shadow-xl flex justify-center items-center disabled:cursor-not-allowed`}
+                className="auth-primary-button"
               >
                 {isLoading ? (
                   <>
-                    <Loader2 className="h-5 w-5 animate-spin mr-2" /> Verifying...
+                    <Loader2 className="animate-spin" size={19} />
+                    Verifying...
                   </>
                 ) : (
-                  'Verify & Create Account'
+                  <>
+                    Verify and create account
+                    <ArrowRight size={18} />
+                  </>
                 )}
               </button>
 
-             
-              <div className="text-center">
+              <div className="text-center text-sm text-muted">
+                Didn&apos;t receive a code?{" "}
                 <button
                   type="button"
                   onClick={handleResendOTP}
                   disabled={resendTimer > 0 || isLoading}
-                  className={`text-sm font-medium ${resendTimer > 0 || isLoading
-                      ? 'text-gray-400 cursor-not-allowed'
-                      : isDark
-                        ? 'text-blue-400 hover:text-blue-300'
-                        : 'text-green-600 hover:text-green-500'
-                    } transition-colors`}
+                  className="auth-inline-action"
                 >
-                  {resendTimer > 0 ? `Resend OTP in ${resendTimer}s` : 'Resend OTP'}
+                  {resendTimer > 0 ? `Resend in ${resendTimer}s` : "Resend code"}
                 </button>
               </div>
             </form>
           )}
 
-        
-          <div className="text-center mt-6">
-            <span className={`text-sm ${isDark ? 'text-gray-400' : 'text-gray-600'}`}>
-              Already have an account?{' '}
-              <Link
-                to="/login"
-                className={`font-medium ${isDark ? 'text-blue-400 hover:text-blue-300' : 'text-green-600 hover:text-green-500'
-                  } transition-colors`}
-              >
-                Sign in
-              </Link>
-            </span>
+          <div className="auth-card-footer">
+            Already have an account? <Link to="/login">Sign in</Link>
           </div>
-        </div>
-      </div>
+        </section>
+      </main>
     </div>
   );
 }

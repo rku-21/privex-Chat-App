@@ -28,6 +28,7 @@ export default {
         'avatar-bg': 'var(--color-avatar-bg)',
         'hover-surface':'var(--color-hover)',
         accent: 'var(--color-accent)',
+        'accent-soft': 'var(--color-accent-soft)',
         'toggle-off':'var(--color-toggle-off)',
       }
     },

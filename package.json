@@ -10,12 +10,7 @@
   },
   "engines": {
     "node": "18.x"
-  }
-,
-
-
-
-
+  },
   "repository": {
     "type": "git",
     "url": "git+https://github.com/rku-21/Privex.git"

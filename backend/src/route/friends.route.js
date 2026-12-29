@@ -11,14 +11,15 @@ import {
 } from "../controllers/friends.contorller.js";
 
 const router = express.Router();
+router.use(protectRoute)
 
 // Keep static routes first and dynamic routes later.
-router.get("/requests", protectRoute, getAllrequests);
-router.get("/send", protectRoute, getAllsendRequest);
-router.get("/", protectRoute, getAllfriends);
-router.post("/send/:id", protectRoute, friendRequestSend);
-router.delete("/cancel/:id", protectRoute, removeRequest);
-router.delete("/remove/:id", protectRoute, friendRejected);
-router.post("/accept/:id", protectRoute, friendRequestAccept);
+router.get("/requests", getAllrequests);
+router.get("/send" , getAllsendRequest);
+router.get("/", getAllfriends);
+router.post("/send/:id",  friendRequestSend);
+router.delete("/cancel/:id", removeRequest);
+router.delete("/remove/:id", friendRejected);
+router.post("/accept/:id", friendRequestAccept);
 
 export default router;

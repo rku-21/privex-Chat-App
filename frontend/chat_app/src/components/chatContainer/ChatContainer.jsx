@@ -1,10 +1,9 @@
 import React, { useRef, useEffect, useState } from "react";
-import { Send, Phone, Video, Paperclip, X, Check, LoaderCircle,CircleX} from "lucide-react";
+import { Send, Phone, Video, Paperclip, X, Check, LoaderCircle, CircleX, Clock, ArrowLeft, LockKeyhole } from "lucide-react";
 import { useChatStore } from "../../store/useChatStore";
 import { useQueryPagination } from "../../store/useQueryPagination";
 import { useAuthStore } from "../../store/useAuthStore";
 import { formatMessageTime } from "../../lib/utlis";
-import { useThemeStore } from "../../store/useThemeStore";
 import toast from "react-hot-toast";
 import MessageSkeleton from "../../Skeleton/MessagesSkelton";
 import { useCallStore } from "../../store/useCallStore";
@@ -14,7 +13,6 @@ import Menu from "../Menu.jsx";
 const ChatContainer = () => {
   const { authUser, onlineUsers, socket, UserStatus } = useAuthStore();
   const { initiateCall } = useCallStore();
-  const { theme } = useThemeStore();
   const { selectedUser, sendMessages, setselectedUser } = useChatStore();
   const { messages, getMessages, isMessagesLoding } = useQueryPagination();
 
@@ -30,6 +28,9 @@ const ChatContainer = () => {
   const fileInputRef = useRef(null);
   const messagesEndRef = useRef(null);
   const typingTimeoutRef = useRef(null);
+
+  const MAX_IMAGE_SIZE = 2 * 1024 * 1024;
+  const MAX_VIDOE_SIZE = 10 * 1024 * 1024;
 
   const userId = typeof selectedUser === "string" ? selectedUser : selectedUser?._id;
 
@@ -130,6 +131,15 @@ const ChatContainer = () => {
       return;
     }
 
+//     // Example of what `file` looks like in the browser console:
+// File {
+//   name: "vacation_photo.png",   // File name on disk
+//   size: 1548290,                // Exact size in BYTES (~1.48 MB)
+//   type: "image/png",            // MIME type detected by browser
+//   lastModified: 1734931200000   // Timestamp when file was last edited
+// }
+
+
     const isImage = file.type?.startsWith("image/");
     const isVideo = file.type?.startsWith("video/");
     if (!isImage && !isVideo) {
@@ -156,7 +166,7 @@ const ChatContainer = () => {
     if (imagePreview) {
       fileType = imagePreview.startsWith("data:video/") ? "video" : "image";
     }
-    setImagePreview(null);
+
     try {
       const payload = { text: text.trim() };
       if (imagePreview && fileType) payload[fileType] = imagePreview;
@@ -170,10 +180,11 @@ const ChatContainer = () => {
       }
       setIsTyping(false);
       setText("");
+      setImagePreview(null);
       if (fileInputRef.current) fileInputRef.current.value = "";
-    } catch {
+    } catch (error) {
       console.error("Failed to send message");
-      toast.error("Failed to send message!");
+      toast.error(error?.message || "Failed to send message!");
     }
   };
 
@@ -243,7 +254,7 @@ const ChatContainer = () => {
 
   if (isMessagesLoding) {
     return (
-      <div className="flex-1 flex items-center justify-center">
+      <div className="flex min-h-0 flex-1 items-center justify-center bg-surface">
         <MessageSkeleton />
       </div>
     );
@@ -251,16 +262,8 @@ const ChatContainer = () => {
 
   if (!selectedUser) {
     return (
-      <div
-        className={`flex-1 flex items-center justify-center ${
-          theme === "dark" ? "bg-gray-900" : "bg-gray-50"
-        }`}
-      >
-        <p
-          className={`text-lg font-semibold ${
-            theme === "dark" ? "text-gray-400" : "text-gray-600"
-          }`}
-        >
+      <div className="chat-empty-state">
+        <p className="text-lg font-semibold text-muted">
           Select a chat to start messaging
         </p>
       </div>
@@ -268,10 +271,7 @@ const ChatContainer = () => {
   }
 
   return (
-    <div
-      className={`flex-1 min-w-0 h-full flex flex-col transition-colors duration-300 bg-bg"
-      }`}
-    >
+    <div className="flex min-h-0 min-w-0 flex-1 flex-col bg-surface">
       {showMenu && (
         <Menu
           x={menuPos.x}
@@ -282,100 +282,81 @@ const ChatContainer = () => {
         />
       )}
 
-      {/* Header */}
-      <div
-        className={`sticky top-0 z-40 backdrop-blur-xl border-b border-border p-4 shadow-sm ${
-          theme === "dark" ? "bg-gray-800" : "bg-gray-100"
-        }`}
-      >
-        <div className="flex items-center justify-between">
-          <div className="flex items-center space-x-4">
-            <div className="relative">
+      <header className="chat-conversation-header">
+        <div className="flex w-full items-center justify-between">
+          <div className="flex min-w-0 items-center gap-3 md:gap-4">
+            <button
+              type="button"
+              onClick={handleCloseChat}
+              className="chat-action-button min-[771px]:hidden"
+              title="Back to conversations"
+              aria-label="Back to conversations"
+            >
+              <ArrowLeft size={21} />
+            </button>
+            <div className="relative shrink-0">
               <img
                 src={selectedUser?.profilePicture || "/avatar.png"}
                 alt={selectedUser?.fullname}
-                className="w-12 h-12 rounded-full object-cover shadow-md"
+                className="chat-contact-avatar h-11 w-11 rounded-full object-cover"
               />
               {isOnline && (
-                <div className="absolute -bottom-1 -right-1 w-4 h-4 bg-green-500 border-2 border-white rounded-full"></div>
+                <span className="absolute bottom-0 right-0 h-3.5 w-3.5 rounded-full border-[3px] border-surface bg-emerald-500" />
               )}
             </div>
-            <div>
-              <h2
-                className={`text-lg font-semibold ${
-                  theme === "dark" ? "text-white" : "text-gray-800"
-                }`}
-              >
+            <div className="min-w-0">
+              <h2 className="truncate text-[15px] font-semibold tracking-tight text-text md:text-base">
                 {selectedUser?.fullname}
               </h2>
-              <p
-                className={`text-sm font-medium ${
-                  selectedUserStatus === "Typing..."
-                    ? "text-green-500"
-                    : selectedUserStatus === "Online"
-                      ? "text-green-500"
-                      : "text-gray-500"
-                }`}
-              >
+              <p className={`mt-0.5 flex items-center gap-1.5 text-xs font-medium ${
+                selectedUserStatus === "Offline" ? "text-muted" : "text-emerald-500"
+              }`}>
+                {selectedUserStatus !== "Offline" && (
+                  <span className={`h-1.5 w-1.5 rounded-full bg-current ${selectedUserStatus === "Typing..." ? "animate-pulse" : ""}`} />
+                )}
                 {selectedUserStatus}
               </p>
             </div>
           </div>
 
-          <div className="flex items-center space-x-3">
-            {/* AUDIO CALL */}
+          <div className="ml-2 flex shrink-0 items-center gap-1 md:gap-2">
             <button
-              className={`p-3 rounded-full transition-all duration-200 ${
-                !isOnline
-                  ? "opacity-50 cursor-not-allowed"
-                  : "hover:bg-gray-200 dark:hover:bg-gray-700 hover:scale-110"
-              }`}
+              className="chat-action-button"
               onClick={handleAudioCall}
               disabled={!isOnline}
               title="Audio Call"
+              aria-label="Start audio call"
             >
-              <Phone
-                className={`w-5 h-5 ${
-                  theme === "dark" ? "text-white" : "text-gray-700"
-                }`}
-              />
+              <Phone size={20} />
             </button>
 
-            {/* VIDEO CALL */}
             <button
-              className={`p-3 rounded-full transition-all duration-200 ${
-                !isOnline
-                  ? "opacity-50 cursor-not-allowed"
-                  : "hover:bg-gray-200 dark:hover:bg-gray-700 hover:scale-110"
-              }`}
+              className="chat-action-button"
               onClick={handleVideoCall}
               disabled={!isOnline}
               title="Video Call"
+              aria-label="Start video call"
             >
-              <Video
-                className={`w-5 h-5 ${
-                  theme === "dark" ? "text-white" : "text-gray-700"
-                }`}
-              />
+              <Video size={20} />
             </button>
 
-            {/* CLOSE CHAT */}
             <button
-               className={`p-3 rounded-full transition-all duration-200 hover:scale-110 ${theme=='dark'?'dark:hover:bg-gray-700':'hover:bg-gray-200'}`}
+              className="chat-action-button hidden min-[771px]:grid"
               onClick={handleCloseChat}
               title="Close chat"
+              aria-label="Close chat"
             >
-            <CircleX className={`${theme=='dark'?'text-white':'text-black '}`} />
+              <CircleX size={20} />
             </button>
           </div>
         </div>
-      </div>
+      </header>
 
       {/* MESSAGES */}
       <div
-        className={`flex-1  min-h-0 ${
-          imagePreview ? "overflow-hidden p-0" : "overflow-y-auto p-6"
-        } ${theme === "dark" ? "bg-stone-900" : "bg-gray-300"}`}
+        className={`chat-messages ${
+          imagePreview ? "chat-messages--preview overflow-hidden" : "overflow-y-auto"
+        }`}
       >
         {imagePreview ? (
           <div className="relative w-full h-full flex items-center justify-center">
@@ -391,7 +372,7 @@ const ChatContainer = () => {
 
             <button
               onClick={removeImage}
-              className="absolute top-4 right-4 w-10 h-10 rounded-full bg-base-300 flex items-center justify-center"
+              className="chat-action-button absolute right-4 top-4 bg-surface"
               type="button"
               aria-label="Remove attachment"
             >
@@ -400,23 +381,34 @@ const ChatContainer = () => {
           </div>
         ) : (
           <>
-            {messages.map((message) => (
+            <div className="my-3 flex justify-center">
+              <div role="note" className="chat-encryption-note">
+                <LockKeyhole size={13} aria-hidden="true" />
+                Text messages are end-to-end encrypted.
+              </div>
+            </div>
+            {messages.map((message) => {
+              const isOwnMessage = message.senderId === authUser._id;
+
+              return (
               <div
                 key={message._id}
                 onContextMenu={(e) => openContextMenu(e, message)}
-                className={`flex break-words ${
-                  message.senderId === authUser._id ? "justify-end" : "justify-start"
-                }`}
+                className={`flex break-words ${isOwnMessage ? "justify-end" : "justify-start"}`}
               >
               <div
-                    className={`w-auto px-4 py-3 m-2 rounded-2xl relative group max-w-xs lg:max-w-md ${
-                      message.senderId === authUser._id
-                        ? "bg-gradient-to-r from-blue-500 to-purple-600 text-white"
-                        : theme === "dark"
-                        ? "bg-gray-800 text-gray-100 border border-gray-700"
-                        : "bg-gray-100 text-gray-900 border border-gray-300"
-                    }`}
-                  >
+                className={`chat-bubble group ${
+                  isOwnMessage
+                    ? "chat-bubble--outgoing"
+                    : "chat-bubble--incoming"
+                }`}
+              >
+                <span
+                  aria-hidden="true"
+                  className={`chat-bubble-tail ${
+                    isOwnMessage ? "chat-bubble-tail--outgoing" : "chat-bubble-tail--incoming"
+                  }`}
+                />
 
                   {message.image && (
                     <div className="relative">
@@ -466,30 +458,45 @@ const ChatContainer = () => {
                     </div>
                   )}
 
-                  {message.text && <p className="text-sm">{message.text}</p>}
+                  {message.text && <p className="whitespace-pre-wrap break-words text-sm leading-6">{message.text}</p>}
 
                   <div
                     className={`flex items-center justify-end mt-2 space-x-1 ${
-                      message.senderId === authUser._id ? "text-white/70" : "text-gray-500"
+                      isOwnMessage ? "text-white/75" : "text-muted"
                     }`}
                   >
-                    {message.senderId === authUser._id && message.status === "sending" && (
+                    {isOwnMessage && message.status === "sending" && (
                       <LoaderCircle className="w-3 h-3 animate-spin opacity-80" />
                     )}
-                    {message.senderId === authUser._id && message.status === "sent" && (
+                    {isOwnMessage && message.status === "queued" && (
+                      <Clock
+                        className="w-3 h-3 opacity-80"
+                        aria-label="Waiting to send"
+                        title="Waiting for encrypted messaging to be ready"
+                      />
+                    )}
+                    {isOwnMessage && message.status === "sent" && (
                       <Check className="w-3.5 h-3.5 opacity-90" />
                     )}
-                    {message.senderId === authUser._id && message.status === "seen" && (
+                    {isOwnMessage && message.status === "seen" && (
                       <div className="flex -space-x-2">
-                        <Check className="w-3.5 h-3.5 text-gray-900 opacity-90" />
-                        <Check className="w-3.5 h-3.5 text-gray-900 opacity-90" />
+                        <Check className="w-3.5 h-3.5 opacity-90" />
+                        <Check className="w-3.5 h-3.5 text-white opacity-90" />
                       </div>
                     )}
-                    <span className="text-xs">{formatMessageTime(message.createdAt)}</span>
+                    {isOwnMessage && message.status === "failed" && (
+                      <CircleX
+                        className="w-3.5 h-3.5 text-red-300"
+                        aria-label="Message failed"
+                        title={message.deliveryError || "Message could not be sent"}
+                      />
+                    )}
+                    <span className="text-[10px] opacity-80">{formatMessageTime(message.createdAt)}</span>
                   </div>
                 </div>
               </div>
-            ))}
+              );
+            })}
             <div ref={messagesEndRef} />
           </>
         )}
@@ -502,21 +509,19 @@ const ChatContainer = () => {
           onClick={() => setShowDeleteDialog(false)}
         >
           <div
-            className={`p-4 rounded-lg shadow-lg min-w-[280px] ${
-              theme === "dark" ? "bg-gray-800 text-white" : "bg-white text-gray-900"
-            }`}
+            className="min-w-[280px] rounded-2xl border border-border bg-surface p-5 text-text shadow-2xl"
             onClick={(e) => e.stopPropagation()}
           >
             <p className="mb-4 text-sm">Delete this message for you?</p>
             <div className="flex justify-end space-x-2">
               <button
-                className="px-3 py-1 text-sm rounded border border-gray-300"
+                className="rounded-xl border border-border px-3 py-2 text-sm text-muted transition-colors hover:bg-hover-surface"
                 onClick={() => setShowDeleteDialog(false)}
               >
                 Cancel
               </button>
               <button
-                className="px-3 py-1 text-sm rounded bg-red-500 text-white"
+                className="rounded-xl bg-red-500 px-3 py-2 text-sm font-medium text-white transition-colors hover:bg-red-600"
                 onClick={confirmDelete}
               >
                 Delete
@@ -527,18 +532,16 @@ const ChatContainer = () => {
       )}
 
       {/* input block */}
-      <div
-        className={`sticky bottom-0 backdrop-blur-xl border-t border-gray-200/50 p-4 ${
-          theme === "dark" ? "bg-gray-800" : "bg-gray-100"
-        }`}
-      >
-        <form onSubmit={handleSendMessage} className="flex items-end space-x-3  rounded-lg">
+      <div className="chat-composer">
+        <form onSubmit={handleSendMessage} className="chat-composer-form">
           <button
             type="button"
             onClick={() => fileInputRef.current?.click()}
-            className="mb-2 p-2 hover:bg-gray-100 dark:hover:bg-gray-700 rounded-full transition-all duration-200 hover:scale-110"
+            className="chat-action-button"
+            title="Attach a photo or video"
+            aria-label="Attach a photo or video"
           >
-            <Paperclip className="w-6 h-6 text-gray-500" />
+            <Paperclip className="h-[18px] w-[18px]" />
           </button>
           <input
             type="file"
@@ -548,7 +551,7 @@ const ChatContainer = () => {
             onChange={handleImageChange}
           />
 
-          <div className="flex-1 relative">
+          <div className="relative min-w-0 flex-1">
             <textarea
               value={text}
               onChange={handleChange}
@@ -559,24 +562,18 @@ const ChatContainer = () => {
                 }
               }}
               placeholder="Type a message..."
-              className={`w-full pr-12 px-4 py-3 border border-border rounded-2xl resize-none focus:outline-none text-sm max-h-32 ${
-                theme === "dark"
-                  ? "bg-gray-700 text-white border-gray-600"
-                  : "bg-gray-50 text-gray-900 border-gray-200/50"
-              }`}
+              className="chat-composer-input"
+              aria-label="Write a message"
               rows="1"
             />
 
             <button
               type="submit"
               disabled={!text.trim() && !imagePreview}
-              className={`absolute right-2 top-1/2 transform -translate-y-1/2 p-2 rounded-full transition-all duration-200 shadow-lg ${
-                text.trim() || imagePreview
-                  ? "bg-gradient-to-r from-blue-500 to-purple-600 text-white"
-                  : "bg-gray-200 text-gray-400 cursor-not-allowed"
-              }`}
+              className="chat-send-button"
+              aria-label="Send message"
             >
-              <Send className="w-5 h-5" />
+              <Send className="h-[17px] w-[17px]" />
             </button>
           </div>
         </form>
