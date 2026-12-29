@@ -71,17 +71,7 @@ export const RequestReceived = () => {
       <Navbar />
 
       <main className="friends-content">
-        <header className="friends-heading">
-          <div>
-            <p className="friends-kicker">YOUR INBOX</p>
-            <h1 className="friends-title">Friend requests</h1>
-            <p className="friends-subtitle">People who want to connect with you.</p>
-          </div>
-          <div className="friends-count">
-            <Users size={18} />
-            <span>{requests.length} {requests.length === 1 ? "request" : "requests"}</span>
-          </div>
-        </header>
+       
 
         {requests.length === 0 && !receivedRequestsPagination.isLoading ? (
           <section className="friends-empty">

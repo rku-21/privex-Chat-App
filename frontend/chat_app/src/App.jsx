@@ -2,7 +2,6 @@ import toast, { Toaster } from "react-hot-toast";
 import { Home } from "./routePages/Home.jsx";
 import Login from "./routePages/Login.jsx";
 import { Profile } from "./routePages/Profile.jsx";
-import Chatsettings from "./routePages/Settings.jsx";
 import Signup from "./routePages/Signup.jsx";
 import { Routes, Route, Navigate } from "react-router-dom";
 import { useAuthStore } from "./store/useAuthStore.js";
@@ -11,7 +10,6 @@ import { useEffect } from "react";
 import {Search} from "./routePages/Searchpage/search.jsx";
 import { RequestReceived } from "./routePages/RequestPage/requestReceived.jsx";
 import { Friends } from "./routePages/friendsPage/Friends.jsx";
-import { Contact } from "./routePages/Contact.jsx";
 import UnderConstruction from "./components/Construction/Construction.jsx";
 import OutgoingCallModal from "./components/notification/OutgoingCallModal.jsx";
 import ActiveCallModal from "./components/notification/ActiveCallModal.jsx";
@@ -175,11 +173,11 @@ const App = () => {
         <Route path="/signup" element={!authUser ? <Signup /> : <Navigate to="/" />} />
         <Route path="/login" element={!authUser ? <Login /> : <Navigate to="/" />} />
         <Route path="/profile" element={authUser ? <Profile /> : <Navigate to="/" />} />
-        <Route path="/settings" element={authUser ? <Chatsettings /> : <Navigate to="/login" />} />
+        <Route path="/settings" element={<Navigate to="/construction" replace />} />
         <Route path="/search" element={authUser ?<Search />:<Navigate to="/login"/>} />
         <Route path="/request-received" element={<RequestReceived />} />
         <Route path="/friends" element={<Friends />} />
-        <Route path="/contact" element={authUser ? <Contact /> : <Navigate to="/login" />} />
+        <Route path="/contact" element={<Navigate to="/construction" replace />} />
         <Route path="/construction" element={<UnderConstruction />} />
       </Routes>
     </div>

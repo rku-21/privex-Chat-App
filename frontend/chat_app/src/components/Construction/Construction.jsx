@@ -33,8 +33,8 @@ export default function UnderConstruction() {
         transition={{ delay: 0.5, duration: 0.8 }}
         className="text-lg text-center max-w-md"
       >
-        We’re still building your private chat experience. <br />
-        Please wait, something amazing is on the way 
+        This section is under construction. <br />
+        {/* Contacts, privacy, settings, and contact support will be available soon. */}
       </motion.p>
 
      

@@ -42,22 +42,12 @@ export const Friends = () => {
       <Navbar />
 
       <main className="friends-content">
-        <header className="friends-heading">
-          <div>
-            <p className="friends-kicker">YOUR CIRCLE</p>
-            <h1 className="friends-title">Friends</h1>
-            <p className="friends-subtitle">The people you’ve connected with on Privex.</p>
-          </div>
-          <div className="friends-count">
-            <UsersRound size={18} />
-            <span>{friends.length} {friends.length === 1 ? "friend" : "friends"}</span>
-          </div>
-        </header>
+       
 
         {!friendsPagination.isLoading && friends.length === 0 ? (
           <section className="friends-empty">
             <div className="friends-empty-icon"><UsersRound size={30} /></div>
-            <h2 className="text-xl font-semibold text-text">Your circle starts here</h2>
+            <h2 className="text-xl font-semibold text-text">No friends to show</h2>
             <p className="mt-2 text-sm text-muted">Find people and send a friend request to connect.</p>
           </section>
         ) : (
