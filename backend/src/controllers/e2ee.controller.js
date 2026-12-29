@@ -215,27 +215,35 @@ export const uploadPreKeys = async (req, res) => {
       message: "Device not found"
     });
 
-    for (const key of keys) {
-      if (!["ecPreKey", "ecSignedPreKey", "kemOneTimePreKey", "kemLastResortPreKey"].includes(key.type)) continue;
-      await E2EEPreKey.updateOne(
-        {
-          userId: req.user._id,
-          deviceId: Number(deviceId),
-          identityType,
-          type: key.type,
-          keyId: Number(key.keyId),
-        },
-        {
-          $set: {
-            publicKey: String(key.publicKey),
-            signature: key.signature ? String(key.signature) : null,
-            consumed: false,
-            consumedAt: null,
+    const supportedTypes = new Set([
+      "ecPreKey",
+      "ecSignedPreKey",
+      "kemOneTimePreKey",
+      "kemLastResortPreKey",
+    ]);
+    const operations = keys
+      .filter((key) => supportedTypes.has(key.type))
+      .map((key) => ({
+        updateOne: {
+          filter: {
+            userId: req.user._id,
+            deviceId: Number(deviceId),
+            identityType,
+            type: key.type,
+            keyId: Number(key.keyId),
           },
+          update: {
+            $set: {
+              publicKey: String(key.publicKey),
+              signature: key.signature ? String(key.signature) : null,
+              consumed: false,
+              consumedAt: null,
+            },
+          },
+          upsert: true,
         },
-        { upsert: true }
-      );
-    }
+      }));
+    if (operations.length) await E2EEPreKey.bulkWrite(operations);
     res.status(200).json({
       uploaded: keys.length
     });
